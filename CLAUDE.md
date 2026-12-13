@@ -39,6 +39,6 @@ Private downstream of github.com/Panniantong/Agent-Reach | License: MIT | Versio
 - Version in `pyproject.toml` and `agent_reach/__init__.py` must match
 - Downstream releases use a fourth number on top of the upstream version (`1.6.1.1`, tag `v1.6.1.1`); `update_notice.version_tuple` only parses all-numeric parts, so no `.post`/`+local`. On upstream sync take upstream's version and CHANGELOG head
 - Use a new branch for changes and target PRs to `local`, this private downstream's deployment branch. Keep `main` for upstream history.
-- Upstream sync: fast-forward `main` to `upstream/main`, then merge `main` into a branch off `local`
+- Upstream sync: fast-forward `main` to `upstream/main`, then merge `main` into a branch off `local`; on conflicts in `.github/release-acceptance.json` take upstream's copy (CI does not check it; the next downstream release re-records our rows)
 - Before committing: `pytest -q` green and `ruff check` clean (the lint the user works with). The CI pytest workflow (upstream's) also runs `mypy agent_reach`, so run it before opening a PR
 - Commit format: `type(scope): message` (one commit = one thing)
