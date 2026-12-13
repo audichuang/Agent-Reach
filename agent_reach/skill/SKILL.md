@@ -11,10 +11,9 @@ metadata:
 
 一个命令读所有平台：`agent-reach`。只读，默认输出一行 JSON。
 
-动手前先说一句"用 agent-reach skill（X 渠道）"。本 skill 被调用后全程有效，以下规则一直适用。
-
 ## 选路
 
+- 当前会话已挂载 Agent Reach MCP 工具（如 `search`、`read`、`trend_scan`）且覆盖目标平台时，直接调用 MCP，不再读 `references/*.md` 或跑本地 `agent-reach` 命令；以下规则用于本地 CLI。
 - 用户打了 /agent-reach，至少要实际跑一条 Reach 渠道；只用 gh、自带搜索等其他工具答完，等于没照用户的意思做。
 - 新闻、舆情、口碑、"有没有人遇到"这类问题，Reach 与自带搜索并列为主要来源，不是兜底：自带搜索偏网页索引，看不到 X、Reddit、V2EX、雪球里的讨论，也排不了新闻发布时间。
 - 本机已装专门技能的平台（如小红书的 redbook）先用该技能，它的实际命令失败才回到 Reach；见 [下游说明](references/downstream.md)。

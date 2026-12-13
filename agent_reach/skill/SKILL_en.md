@@ -11,10 +11,9 @@ metadata:
 
 One command for every platform: `agent-reach`. Read-only; prints one JSON object by default.
 
-Before acting, say "using the agent-reach skill (channel X)". Once invoked, these rules apply for the whole session.
-
 ## Choosing a route
 
+- When Agent Reach MCP tools (such as `search`, `read`, `trend_scan`) are mounted in this session and cover the target platform, call them directly instead of reading `references/*.md` or running local `agent-reach` commands; the rules below are for the local CLI.
 - When the user typed /agent-reach, run at least one Reach channel; answering only with gh, built-in search or other tools ignores what they asked for.
 - For news, opinion, reputation and "has anyone else hit this", Reach is a primary source alongside built-in search, not a fallback: built-in search sees the web index, not discussions on X, Reddit, V2EX or Xueqiu, and cannot sort news by publication date.
 - A platform with a dedicated skill installed here (e.g. redbook for XiaoHongShu) goes to that skill first; come back to Reach only when its real command fails. See [downstream notes](references/downstream.md).
