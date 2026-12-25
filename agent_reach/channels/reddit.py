@@ -48,7 +48,7 @@ class RedditChannel(Channel):
     actions = (
         Action(
             "search",
-            "Search public posts first; --backend opencli uses site search",
+            "Search posts: site search when the channel is added, else public web first; --backend opencli forces site search",
             (
                 Param("query", "what to search for"),
                 Param("limit", "max results", required=False, type=int, default=5),
@@ -59,7 +59,7 @@ class RedditChannel(Channel):
         ),
         Action(
             "read",
-            "Read public page text first; --backend opencli requests the post and top comments",
+            "Read a post: post and top comments via the site when the channel is added, else public page text first; --backend opencli forces the site",
             (Param("target", "post link or id"),),
             (("opencli", "_opencli_read"),),
             public_web=("reddit.com/r/", "redd.it/"),

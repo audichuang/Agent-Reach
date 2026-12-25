@@ -54,7 +54,7 @@ For agents:
   agent-reach channels [channel...]       list channels, actions, params (or just the named ones)
   agent-reach <channel> <action> [args]   e.g. agent-reach bilibili search python
   agent-reach read <url>                  read a link with the matching channel
-  Search/read try declared public web routes first; --backend selects a site tool
+  Added channels use their site tool first, others try public web first; --backend selects a site tool
   --backend public-web                  public access only; no browser fallback
 
 For the user:
