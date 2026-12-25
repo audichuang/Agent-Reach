@@ -91,6 +91,7 @@ WebFetch 或 `read` 遇到 403、超时、连线重置、验证页、JS 空壳�
 ## 平台注意
 
 - X 帖子链接（`x.com/<用户>/status/<id>`）用 `agent-reach read` 或 `twitter thread <链接> --limit N` 读正文与回复。
+- `twitter search` 拿到的条数比 `--limit` 少、且 `raw.search_incomplete` 有值，表示 X 中途断了：照用已拿到的，但要说明不完整，不当成"只有这些"。
 - `xueqiu search` 只按名称或代码找股票，不搜话题；`hot_posts`、`hot_stocks` 需要浏览器会话，`quote` 不需要。`github search` 只搜仓库；搜代码用 `gh search code`，搜 issue 用 `gh search issues`。GitHub 文件或目录链接由 `read` 交给 web。
 - Hacker News 结果没有任何时间，也没有正文（`raw` 只有 rank/id/title/score/author/comments/url），不能拿来判断新旧；要"最近几天"用 `google-news search "关键词 when:3d"`。讨论与日期在 `https://news.ycombinator.com/item?id=<raw.id>`，用自带工具或 `web read` 读；`--sort date` 多是低分噪音，默认相关度即可。
 - `reddit search` 不能按时间筛：先看每条的 `published_at`，结果都是旧帖时照实说"搜到的是 X 月以前的帖子"，不能当成"最近没人讨论"。

@@ -23,8 +23,8 @@ def _reddit(args, timeout: float) -> list:
     except ReachError as exc:
         if "blocked by network security" in exc.message and "--retry-cloak" not in (exc.hint or ""):
             # Upstream's hint tells the agent to run opencli itself.
-            exc.hint = ("Reddit refused this network, not the login. Read a post with `agent-reach read <post link>` "
-                        "and find posts with `agent-reach reddit search`; both fall back to public web pages.")
+            exc.hint = ("Reddit refused this network, not the login. "
+                        "Read a known page with `agent-reach firecrawl scrape <reddit link>`.")
         raise
     if not items:
         raise ReachError(UPSTREAM_BROKEN, "OpenCLI finished but returned no items")

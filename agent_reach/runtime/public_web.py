@@ -52,7 +52,7 @@ def attempt(channel: Channel, action: Action, params: dict, *, timeout: float) -
         return None
     from agent_reach.channels.web import WebChannel
 
-    from .dispatch import run_action
+    from .dispatch import backend_pause, run_action
 
     if action.name in {"search", "jobs"}:
         query = " ".join(str(params[k]) for k in ("query", "location", "city") if params.get(k))
@@ -72,7 +72,8 @@ def attempt(channel: Channel, action: Action, params: dict, *, timeout: float) -
     started = time.monotonic()
     out = run_action(WebChannel(), web_action, web_params, timeout=timeout)
     left = timeout - (time.monotonic() - started)
-    if web_action == "search" and out["ok"] and out["backend"] == "exa" and not usable(out) and left > 0:
+    if web_action == "search" and out["ok"] and out["backend"] == "exa" and not usable(out) \
+            and left > 0 and not backend_pause(WebChannel(), "search", "keenable"):
         # Exa treats site: as a wish and may answer only with other sites; Keenable honours it.
         tried = [*out["meta"]["attempts"], {"backend": "content-check", "result": "INSUFFICIENT_CONTENT"}]
         out = run_action(WebChannel(), web_action, web_params, timeout=left, only_backend="keenable")

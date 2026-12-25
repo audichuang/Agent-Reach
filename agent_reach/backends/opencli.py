@@ -94,7 +94,8 @@ def opencli_call(site: str, args, *, timeout: float, login_hint: str = ""):
         data = _run_opencli(site, args, timeout=timeout, env=environment(site), login_hint=login_hint)
     except ReachError as exc:
         # X and Reddit refuse headless system Chrome; the fallback is remembered, so nobody notices it.
-        if exc.code == UPSTREAM_BROKEN and browser.fallback_reason():
+        refused = any(w in exc.message.lower() for w in ("failed to fetch", "blocked by network security", "http 403"))
+        if exc.code == UPSTREAM_BROKEN and refused and browser.fallback_reason():
             exc.hint = ("The dedicated browser fell back to system Chrome, which sites often refuse. "
                         "Run `agent-reach browser setup --retry-cloak` once, then repeat this command.")
         raise

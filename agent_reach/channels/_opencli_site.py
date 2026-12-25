@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Shared channel helper for OpenCLI browser-session-only platforms."""
 
-from agent_reach.backends.opencli import NO_RESULTS_HINT, opencli_call, opencli_items
+from agent_reach.backends.opencli import opencli_call, opencli_items
 from agent_reach.runtime.result import NEED_LOGIN, NOT_FOUND, UPSTREAM_BROKEN, ReachError
 from agent_reach.utils.url import host_matches
 
@@ -46,7 +46,7 @@ class OpenCLISiteChannel(Channel):
                 raise ReachError(NEED_LOGIN, f"Not logged in to {self.login_hint}", hint=hint) from None
             raise
         if not items:
-            raise ReachError(NOT_FOUND, "nothing found", hint=NO_RESULTS_HINT)
+            raise ReachError(NOT_FOUND, "nothing found")
         return items
 
     def _logged_out(self) -> bool:

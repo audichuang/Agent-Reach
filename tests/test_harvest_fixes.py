@@ -10,7 +10,13 @@ from agent_reach.channels.twitter import TwitterChannel
 from agent_reach.channels.web import WebChannel
 from agent_reach.runtime import browser, public_web, state
 from agent_reach.runtime.dispatch import find_action, run_action
-from agent_reach.runtime.result import NOT_FOUND, UPSTREAM_BROKEN, ReachError, make_item
+from agent_reach.runtime.result import (
+    NOT_FOUND,
+    RATE_LIMITED,
+    UPSTREAM_BROKEN,
+    ReachError,
+    make_item,
+)
 
 
 def _x_answer(posts, **receipt):
@@ -24,6 +30,7 @@ def test_x_search_keeps_posts_from_a_partly_unreadable_timeline(monkeypatch):
                         lambda site, args, **kw: seen.append(args) or _x_answer([post], stop_reason="upstream_partial"))
     items = TwitterChannel()._opencli_search(query="q", limit=5, timeout=5)
     assert "--coverage" in seen[0]
+    assert items[0]["raw"]["search_incomplete"] == "upstream_partial"
     assert items[0]["text"] == "hi" and items[0]["published_at"] == "2026-12-23T19:36:09Z"
 
 
@@ -57,9 +64,26 @@ def test_scoped_search_tries_keenable_when_exa_leaves_the_site(monkeypatch):
         "public-web/exa", "public-web/content-check", "public-web/keenable"]
 
 
+def test_a_paused_keenable_is_not_called_after_exa_leaves_the_site(monkeypatch):
+    calls = []
+
+    def limited(self, **kw):
+        calls.append(kw)
+        raise ReachError(RATE_LIMITED, "429")
+
+    monkeypatch.setattr(WebChannel, "_exa_search", lambda self, **kw: [make_item(url="https://blog.test/", text="t")])
+    monkeypatch.setattr(WebChannel, "_keenable_search", limited)
+    ch = RedditChannel()
+    for _ in range(2):
+        out = public_web.attempt(ch, find_action(ch, "search"), {"query": "q", "limit": 3}, timeout=10)
+    assert len(calls) == 1 and out["error"]["code"] == UPSTREAM_BROKEN
+
+
 def test_chrome_fallback_is_named_when_a_site_refuses(monkeypatch):
+    message = "TypeError: Failed to fetch"
+
     def refuse(*_a, **_kw):
-        raise ReachError(UPSTREAM_BROKEN, "TypeError: Failed to fetch")
+        raise ReachError(UPSTREAM_BROKEN, message, hint="upstream hint")
 
     monkeypatch.setattr("agent_reach.runtime.browser_binding.environment", lambda site: {})
     monkeypatch.setattr(opencli, "_run_opencli", refuse)
@@ -67,7 +91,12 @@ def test_chrome_fallback_is_named_when_a_site_refuses(monkeypatch):
         monkeypatch.setattr(browser, "fallback_reason", lambda reason=reason: reason)
         with pytest.raises(ReachError) as err:
             opencli.opencli_call("twitter", ["search", "q"], timeout=5)
-        assert ("--retry-cloak" in (err.value.hint or "")) is named
+        assert ("--retry-cloak" in err.value.hint) is named
+    monkeypatch.setattr(browser, "fallback_reason", lambda: "download failed")
+    message = "HTTP 404: user not found"
+    with pytest.raises(ReachError) as err:
+        opencli.opencli_call("twitter", ["profile", "q"], timeout=5)
+    assert err.value.hint == "upstream hint"
 
 
 def test_reddit_block_hint_names_reach_commands_only(monkeypatch):
@@ -77,5 +106,5 @@ def test_reddit_block_hint_names_reach_commands_only(monkeypatch):
 
     monkeypatch.setattr("agent_reach.channels.reddit.opencli_call", blocked)
     out = run_action(RedditChannel(), "subreddit", {"name": "x"})
-    assert "opencli" not in out["error"]["hint"] and "agent-reach read" in out["error"]["hint"]
+    assert "opencli" not in out["error"]["hint"] and "firecrawl scrape" in out["error"]["hint"]
     assert state.load()["backend_health"]["reddit"]["subreddit"]["opencli"]["code"] == UPSTREAM_BROKEN

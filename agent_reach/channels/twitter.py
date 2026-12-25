@@ -102,6 +102,10 @@ class TwitterChannel(Channel):
         items = opencli_items(data["posts"])
         if not items:
             raise ReachError(NOT_FOUND, "nothing found", hint=NO_RESULTS_HINT)
+        receipt = data.get("receipt") or {}
+        if receipt.get("stop_reason") in ("upstream_error", "upstream_partial"):
+            for item in items:
+                item["raw"]["search_incomplete"] = receipt["stop_reason"]
         return items[:limit]
 
     def _opencli_profile(self, *, username: str, timeout: float) -> list:

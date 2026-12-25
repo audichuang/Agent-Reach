@@ -91,6 +91,7 @@ Browser channels share one dedicated browser (CloakBrowser preferred, else insta
 ## Platform notes
 
 - X post links (`x.com/<user>/status/<id>`): `agent-reach read` or `twitter thread <link> --limit N` gives the post and replies.
+- When `twitter search` returns fewer posts than `--limit` and `raw.search_incomplete` is set, X stopped partway: use what came back but say it is incomplete, not "that is all there is".
 - `xueqiu search` only finds stocks by name or code, not topics; `hot_posts` and `hot_stocks` need a browser session, `quote` does not. `github search` searches repositories only; for code use `gh search code`, for issues `gh search issues`. GitHub file or directory links go from `read` to web.
 - Hacker News results carry no time and no text (`raw` has only rank/id/title/score/author/comments/url), so they cannot show what is recent; for "the last few days" use `google-news search "keywords when:3d"`. The discussion and date are at `https://news.ycombinator.com/item?id=<raw.id>`, read with built-in tools or `web read`; `--sort date` is mostly low-score noise, keep the default relevance.
 - `reddit search` cannot filter by time: check each `published_at`; if the hits are old, say "the results are posts from before <month>", not "nobody discussed it recently".
