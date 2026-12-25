@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Web — search (Exa) and read any page (Jina Reader, Exa fallback).
+"""Web — search (Exa, Keenable fallback) and read any page (Keenable, then Jina Reader and Exa).
 
 This channel is a fallback: agents that already have working built-in web
 search / fetch should use those first.
@@ -7,6 +7,7 @@ search / fetch should use those first.
 
 import http.client
 import json
+import random
 import re
 import time
 import urllib.error
@@ -14,6 +15,7 @@ import urllib.request
 
 from agent_reach.runtime.result import (
     BAD_INPUT,
+    NEED_SETUP,
     NOT_FOUND,
     PLATFORM_BLOCKED,
     RATE_LIMITED,
@@ -30,6 +32,7 @@ _UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 _ANTIBOT_SCAN_BYTES = 4096
 _EXA_MCP = "https://mcp.exa.ai/mcp"
+_KEENABLE_API = "https://api.keenable.ai/v1"
 _JINA_TARGET_STATUS_RE = re.compile(r"^Warning: Target URL returned error (\d{3})\b", re.M)
 _EXA_HEADER_RE = re.compile(r"^(Title|URL|Published|Author):\s*(.*)$")
 _EXA_LIMIT_RE = re.compile(
@@ -148,6 +151,62 @@ def _exa_call(tool: str, arguments: dict, timeout: float) -> str:
     return text
 
 
+def _keenable_keys() -> list:
+    from agent_reach.config import Config
+
+    keys = re.split(r"[\s,]+", str(Config(read_only=True).get("keenable_api_keys") or ""))
+    return [key for key in keys if key]
+
+
+def _keenable_error(status: int, body: dict) -> ReachError:
+    code, message = str(body.get("code") or ""), str(body.get("message") or body.get("error") or f"HTTP {status}")[:300]
+    if code == "page_not_found" or code.startswith(("target_", "content_", "fetch_")):
+        # Includes 404: another reader may still reach the page, so it is not final.
+        err = ReachError(UPSTREAM_BROKEN, f"Keenable could not read the page: {message}")
+        err.target_only = True
+        return err
+    if status == 401:
+        return ReachError(NEED_SETUP, f"Keenable rejected the API key: {message}",
+                          hint="Update it with `agent-reach configure keenable-keys`.")
+    if status == 402 or (status == 429 and not code.endswith("per_second")):
+        return ReachError(RATE_LIMITED, f"Keenable: {message}",
+                          hint="Keenable's allowance is used up. Use the agent's built-in web tools or wait before retrying.")
+    return ReachError(UPSTREAM_BROKEN, f"Keenable: {message}")
+
+
+def _keenable_call(endpoint: str, arguments: dict, timeout: float) -> list:
+    """Call Keenable and return its results, spreading calls over the configured keys (keyless without any)."""
+    keys = _keenable_keys()
+    random.shuffle(keys)
+    deadline = time.monotonic() + timeout
+    error = None
+    for key in keys or [None]:
+        if error and time.monotonic() >= deadline:
+            break
+        try:
+            raw = http_request(
+                f"{_KEENABLE_API}/{endpoint}" + ("" if key else "/public"),
+                timeout=max(0.1, deadline - time.monotonic()), data=json.dumps(arguments).encode("utf-8"),
+                headers={"Content-Type": "application/json",
+                         **({"X-API-Key": key} if key else {"X-Keenable-Title": "agent-reach"})},
+            )
+        except urllib.error.HTTPError as exc:
+            try:
+                body = json.loads(exc.read())
+            except (OSError, ValueError):
+                body = {}
+            error = _keenable_error(exc.code, body if isinstance(body, dict) else {})
+            if exc.code in (401, 402, 429) and not error.target_only:
+                continue  # this key's problem; the next key has its own allowance
+            raise error from None
+        results = json.loads(raw).get("results")
+        if not isinstance(results, list):
+            raise ReachError(UPSTREAM_BROKEN, "Keenable returned no recognizable results")
+        return results
+    assert error is not None
+    raise error
+
+
 def _parse_exa_text(text: str) -> list:
     """Split Exa's `Title: / URL: / Published: / Author:` blocks into items."""
     items = []
@@ -206,22 +265,23 @@ class WebChannel(Channel):
     description = "网页搜索与阅读（Agent 自带工具不可用时的保底）"
 
     level = "default"
+    independent_backends = True
     actions = (
         Action(
             "search",
-            "Search the web (Exa semantic search)",
+            "Search the web",
             (
                 Param("query", "what to search for"),
                 Param("limit", "max results", required=False, type=int, default=5),
             ),
-            (("exa", "_exa_search"),),
+            (("exa", "_exa_search"), ("keenable", "_keenable_search")),
             live_test={"query": "yt-dlp github repository", "limit": 2},
         ),
         Action(
             "read",
             "Read a web page as clean text",
             (Param("target", "page URL"),),
-            (("jina", "_jina_read"), ("exa", "_exa_read")),
+            (("keenable", "_keenable_read"), ("jina", "_jina_read"), ("exa", "_exa_read")),
             live_test={"target": "https://example.com"},
         ),
     )
@@ -262,6 +322,24 @@ class WebChannel(Channel):
             # search. The hosted MCP does not give us a verified empty schema.
             raise ReachError(UPSTREAM_BROKEN, "Exa returned no recognizable search results")
         return items[:limit]
+
+    def _keenable_search(self, *, query: str, limit: int, timeout: float) -> list:
+        results = _keenable_call("search", {"query": query, "max_results": min(limit, 50), "snippet_max_length": 2000}, timeout)
+        return [make_item(title=r.get("title"), url=r.get("url"), published_at=r.get("published_at"), text=r.get("snippet"))
+                for r in results]
+
+    def _keenable_read(self, *, target: str, timeout: float) -> list:
+        url = _public_url(target)
+        # Half the budget, so a slow page still leaves time for Jina and Exa.
+        results = _keenable_call("fetch", {"urls": [url], "content": {"max_chars": 1_000_000},
+                                           "retrieval": {"max_age_hours": 1}}, timeout / 2)
+        page = results[0] if results else {}
+        if page.get("error"):
+            raise _keenable_error(page["error"].get("status") or 0, page["error"])
+        if not str(page.get("content") or "").strip():
+            raise ReachError(UPSTREAM_BROKEN, "Keenable returned no content")
+        return [make_item(title=page.get("title"), url=page.get("url") or url, text=page["content"].strip(),
+                          raw={"truncated": page.get("truncated"), "total_chars": page.get("total_chars")})]
 
     def _exa_read(self, *, target: str, timeout: float) -> list:
         url = _public_url(target)
