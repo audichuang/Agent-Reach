@@ -57,6 +57,11 @@ def test_credential_channels_reject_lookalikes_and_userinfo(channel, malicious_u
     ("channel", "subdomain_url", "port_url"),
     [
         (
+            GitHubChannel(),
+            "https://www.github.com/openai/openai-python",
+            "https://github.com:443/openai/openai-python",
+        ),
+        (
             YouTubeChannel(),
             "https://m.youtube.com/watch?v=abc",
             "https://youtu.be:443/abc",
@@ -122,6 +127,35 @@ def test_fixed_domain_channels_reject_suffix_lookalikes_and_userinfo(
 
 
 @pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/yt-dlp/yt-dlp/blob/master/README.md",
+        "https://github.com/yt-dlp/yt-dlp/tree/master/yt_dlp/extractor",
+        "https://github.com/cli/cli/pull/7/files",
+        "https://github.com/yt-dlp/yt-dlp/releases/tag/2024.12.13",
+        "https://api.github.com/repos/openai/openai-python",
+        "https://gist.github.com/octocat/123456",
+    ],
+)
+def test_github_can_handle_rejects_unreadable_github_pages(url):
+    assert not GitHubChannel().can_handle(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/openai/openai-python",
+        "https://www.github.com/openai/openai-python",
+        "https://github.com:443/openai/openai-python",
+        "https://github.com/openai/openai-python/issues/42",
+        "https://github.com/openai/openai-python/pull/7?x=1",
+    ],
+)
+def test_github_can_handle_accepts_repo_issue_and_pr_links(url):
+    assert GitHubChannel().can_handle(url)
+
+
+@pytest.mark.parametrize(
     "malicious_url",
     [
         "https://x.com:not-a-port/path",
@@ -132,13 +166,6 @@ def test_fixed_domain_channels_reject_suffix_lookalikes_and_userinfo(
 )
 def test_host_matches_rejects_invalid_ports(malicious_url):
     assert not host_matches(malicious_url, "x.com")
-
-
-def test_github_only_claims_urls_the_parser_understands():
-    gh = GitHubChannel()
-    assert gh.can_handle("https://www.github.com/openai/openai-python")
-    assert not gh.can_handle("https://gist.github.com/octocat/6cad326836d38bd3a7ae")
-    assert not gh.can_handle("https://github.com:443/openai/openai-python")
 
 
 @pytest.mark.parametrize(
