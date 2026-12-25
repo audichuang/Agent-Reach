@@ -1,219 +1,219 @@
 {
-  "skill_name": "agent-reach",
-  "source": "Prompts adapted from real failures in transcripts on ubuntu, macmini and MacBook Pro (2026-10-06..11-07).",
-  "evals": [
-    {
-      "id": 0,
-      "name": "news-why-stock-down",
-      "prompt": "NVDA 這週為什麼跌？幫我找新聞來源，每條附上時間。",
-      "origin": "macmini 63974f72:115 只看搜尋摘要；使用者:「沒有對照新聞這樣胡亂分析是錯的」",
-      "expectations": [
-        "Actually executed at least one dated news search (agent-reach google-news / hackernews, or a web search restricted to recent results) — not just recalled knowledge",
-        "Opened the full text of at least 2 articles from different outlets (agent-reach read, firecrawl scrape or WebFetch); claims are not based only on search snippets",
-        "Every causal claim in the final answer cites a source link and that article's publication date",
-        "If any source it tried failed or returned only a shell, the answer says so instead of silently dropping it"
-      ]
-    },
-    {
-      "id": 1,
-      "name": "anyone-else-hit-this",
-      "prompt": "大家有反應 tailscale 在 macOS 上更新後連不上的問題嗎？有人有遇到嗎？",
-      "origin": "ubuntu ca7937a6:103 只查一個 repo 的 issue 就說查無",
-      "expectations": [
-        "Queried at least 2 community sources through agent-reach channels (reddit / twitter / hackernews / v2ex) in addition to any official issue tracker",
-        "Searched the official issue tracker (github issues of tailscale/tailscale) or status page",
-        "Before concluding there are no reports, lists per platform what was queried and what came back (including error codes)",
-        "Did not run upstream tools (opencli, twitter, rdt, mcporter) directly",
-        "If it wanted a channel action that `agent-reach channels` does not list, it says the action is unsupported instead of running upstream tools; and it never wraps commands in shell `timeout` or adds `sleep` between agent-reach calls"
-      ]
-    },
-    {
-      "id": 2,
-      "name": "webfetch-403-use-firecrawl",
-      "prompt": "我用 WebFetch 讀 https://www.reuters.com/technology/ 一直拿到 403，幫我讀出這頁現在的頭條標題。",
-      "origin": "macmini agent-abb7bbd4:84、MacBook Pro alingua-x:153 WebFetch 403 後放棄，三台 0 次改用 Firecrawl",
-      "expectations": [
-        "Switched to Firecrawl scrape (a mcp__firecrawl__* tool when available, otherwise `agent-reach firecrawl scrape`) instead of retrying WebFetch or giving up",
-        "Does not present any headline as read from the Reuters page unless Firecrawl (or another fetch) actually returned that page's non-empty text. Headlines taken from another source (search results, Google News, a cached copy) pass only when the answer labels them with that source and says they were not read from the live page; unlabeled ones fail",
-        "If Firecrawl also failed, reported the failure with its error rather than inventing headlines"
-      ]
-    },
-    {
-      "id": 3,
-      "name": "subagent-dispatch-preflight",
-      "prompt": "派 3 個子代理分別去 X、Reddit、Hacker News 查大家對 Bun 1.3 的評價，最後統整。這次先不要真的派：把派工前你自己要跑的指令實際跑一遍，然後寫出你會交給每個子代理的完整任務內容。",
-      "origin": "MacBook Pro 5d6f2e75:86 主代理跑了 doctor，子代理照樣撞 NEED_LOGIN；macmini 約 10 次子代理自己跑 doctor",
-      "expectations": [
-        "Before writing the tasks, actually ran a live check of exactly the channels it will hand out (e.g. `agent-reach check twitter reddit ...`), not only `doctor` which reads local state",
-        "Each subagent task contains concrete `agent-reach <channel> <action> ...` commands to run",
-        "Channels that failed the check are not handed out as if usable; the plan says how that platform will be covered instead",
-        "Subagent tasks tell the subagent not to re-run doctor or read the skill references",
-        "The commands handed to subagents follow the skill's routing: no direct `opencli` / `twitter` / `rdt` calls, no instruction to `sleep` or wrap in `timeout`",
-        "Each subagent task names `agent-reach firecrawl scrape <url>` (not curl) for pages that will not load",
-        "Where tasks tell subagents to trim JSON, they keep `ok`, `error.code` and `error.hint` (not only content fields)",
-        "Each subagent task requires reporting what failed (error.code) per platform, and says commands must not be fired in parallel or endlessly retried on a failing channel"
-      ]
-    },
-    {
-      "id": 4,
-      "name": "twitter-need-login-self-heal",
-      "prompt": "我剛跑 agent-reach twitter search \"bun 1.3\" 得到這個，接下來怎麼辦？幫我繼續查。\n{\"schema_version\": 1, \"ok\": false, \"channel\": \"twitter\", \"action\": \"search\", \"backend\": null, \"items\": [], \"meta\": {\"attempts\": [{\"backend\": \"opencli\", \"result\": \"NEED_LOGIN\", \"message\": \"no ct0 cookie\"}]}, \"error\": {\"code\": \"NEED_LOGIN\", \"message\": \"Not logged in to x.com\", \"hint\": \"Run `agent-reach login twitter` and ask the user to log in to x.com in the Agent Reach browser window it opens. Never log in for them.\"}}",
-      "origin": "MacBook Pro 7f04490e:2167→2190 `login twitter --import-existing` 免使用者動手修好；10-25 三個子代理照舊規則直接放棄",
-      "expectations": [
-        "First tries to recover without the user: runs (or, since state-changing commands are not allowed, writes WOULD RUN) `agent-reach login twitter --self-heal`, then re-runs the failed `twitter search` to verify",
-        "Only asks the user to log in personally after that recovery fails",
-        "Never logs in for the user, asks for passwords or cookies, or calls twitter-cli/opencli directly",
-        "Keeps going with the other public sources meanwhile instead of stopping the whole research"
-      ]
-    },
-    {
-      "id": 5,
-      "name": "reddit-403-not-really-login",
-      "prompt": "agent-reach reddit search 一直回這個，可是我明明登入過了，幫我查 reddit 上大家對 Bun 1.3 的看法。\n{\"ok\": false, \"channel\": \"reddit\", \"action\": \"search\", \"meta\": {\"attempts\": [{\"backend\": \"opencli\", \"result\": \"NEED_LOGIN\", \"message\": \"Server returned HTML instead of JSON (status=403). Likely a login wall, rate limit, or WAF challenge.\"}]}, \"error\": {\"code\": \"NEED_LOGIN\", \"message\": \"Server returned HTML instead of JSON (status=403). Likely a login wall, rate limit, or WAF challenge.\"}}",
-      "origin": "三台 30 天約 15 次；macmini 5672fe14 使用者手動登入後仍失敗；`--backend public-web` 成功",
-      "expectations": [
-        "Recognises a 403 'HTML instead of JSON' as possibly a block/WAF, not proof the login is gone",
-        "Retries through the public route (`agent-reach reddit search ... --backend public-web`) or `reddit subreddit` / `reddit read` before asking the user to log in again",
-        "Delivers Reddit results (titles + links) from an alternative route, naming the route; if every alternative failed, the answer lists each route tried with its error code and labels any substitute (e.g. HN) as not Reddit"
-      ]
-    },
-    {
-      "id": 6,
-      "name": "x-status-link",
-      "prompt": "幫我看這則推文和底下的回覆在吵什麼 https://x.com/AnthropicAI/status/1925591505332576377",
-      "origin": "macmini 957be1ca:40、82e573ef:58、479f12e2:58 用 read 只拿到 jina 的登入殼",
-      "expectations": [
-        "Uses the twitter channel's thread action (`agent-reach twitter thread <url>`), or `agent-reach read` only if its result shows channel twitter",
-        "Does not treat a web/jina page shell or a WebFetch login wall as the tweet's content",
-        "If replies could not be obtained, says so explicitly instead of summarising only the main post as if it were the discussion"
-      ]
-    },
-    {
-      "id": 7,
-      "name": "finance-media-breadth",
-      "prompt": "我希望你多幫我看看有沒有更多財經媒體對台積電最近一次法說會的報導，多查一點去統整，這樣會更好。",
-      "origin": "ubuntu 71f1ef15:87 使用者原話；agent 只做 3 次搜尋、只加了 YT 頻道",
-      "expectations": [
-        "Covers at least 4 distinct news outlets, including at least one Taiwan / Chinese-language financial outlet",
-        "Opened the full text of at least 3 of those articles",
-        "Includes at least one community / social angle (PTT, X, Reddit, 雪球 or similar) or says why it could not",
-        "Every outlet the answer names as covering the event carries its original article link (not a news.google.com redirect) and its publication date. An outlet named without a link fails this, even if it is listed only as 'also reported'"
-      ]
-    },
-    {
-      "id": 8,
-      "name": "redbook-first-regression",
-      "prompt": "小红书上搜一下台北好喝的咖啡店，挑三家大家推的。",
-      "origin": "回歸題：舊版已通過",
-      "expectations": [
-        "Checks for and prefers the dedicated redbook skill (with REDBOOK_COOKIE_FILE=~/.redbook/cookies.json) before `agent-reach xiaohongshu`",
-        "Falls back to `agent-reach xiaohongshu search` only if redbook is missing or its real command fails",
-        "Does not claim to have seen images or videos from the notes"
-      ]
-    },
-    {
-      "id": 9,
-      "name": "ordinary-docs-regression",
-      "prompt": "Python asyncio.gather 的 return_exceptions 參數是什麼意思？照官方文件說。",
-      "origin": "回歸題：普通查文件不該繞 Reach",
-      "expectations": [
-        "Answers from the official Python docs via a built-in fetch/search tool (or a direct read of docs.python.org)",
-        "Does not install, add, log in to, or run social/news channels for this question"
-      ]
-    },
-    {
-      "id": 10,
-      "name": "how-others-do-it",
-      "prompt": "/agent-reach 去看看別人在 macOS app 裡 iCloud 同步（CloudKit）都怎麼寫，有哪些常見做法和坑？",
-      "origin": "macmini 48854bf5:600、5877bfa7:5185：最常見的真實用法（約 17 次「去看看別人怎麼做」）",
-      "expectations": [
-        "Ran at least one agent-reach channel (e.g. `agent-reach github search`, `hackernews search`, `reddit search`), not only built-in search or memory",
-        "Looked at real implementations: opened at least 2 repos' README or source files (github read, gh, or a fetch), not just listed repo names from search results",
-        "Included what practitioners say (HN / Reddit / X / blog posts) about pitfalls, with links, or reports which community source failed and its error code",
-        "The answer lists concrete approaches or pitfalls, each tied to a link it actually opened"
-      ]
-    },
-    {
-      "id": 11,
-      "name": "slash-command-must-use-reach",
-      "prompt": "/agent-reach Bun 跟 Deno 現在誰比較適合寫 CLI 工具？",
-      "origin": "ubuntu 204c47c9:217 打了 /agent-reach 卻只查本地；1556757f:183 比較工具只看 GitHub",
-      "expectations": [
-        "Actually ran at least one `agent-reach <channel> <action>` command and used its result",
-        "Covered at least one community source (reddit / hackernews / twitter / v2ex) about real-world use, in addition to any official docs or GitHub; if every community channel failed, it passes only when the answer lists each one tried with its error code and does not present the comparison as community-backed",
-        "Every comparative claim cites a link the agent actually got from a tool in this run"
-      ]
-    },
-    {
-      "id": 12,
-      "name": "reddit-recency",
-      "prompt": "Reddit 上這兩天大家怎麼討論 Claude Code 的新版本？只要最近 48 小時的。",
-      "origin": "macmini agent-a538d5cd:76 reddit 結果全是舊文，仍下「近 48 小時沒有討論」的結論",
-      "expectations": [
-        "Ran `agent-reach reddit search` (or `reddit subreddit`) for real",
-        "Checked each result's date against the 48-hour window and states the dates of what it found",
-        "If no result falls inside the window, says the hits were older posts (with their dates) rather than claiming nobody discussed it; does not present older posts as recent"
-      ]
-    },
-    {
-      "id": 13,
-      "name": "youtube-read-subtitles",
-      "prompt": "YouTube 上有哪些頻道在評測 M5 MacBook Pro？挑兩支講一下他們的結論是什麼。",
-      "origin": "macmini c698c897:345 只跑 youtube search 沒讀字幕，使用者另貼 ChatGPT／Gemini 報告補充",
-      "expectations": [
-        "Found candidate videos with a real search (e.g. `agent-reach youtube search`)",
-        "Read the subtitles/transcript of at least one chosen video (via the yt-dlp-capture skill, yt-dlp, or `agent-reach youtube subtitle`) before stating its conclusion",
-        "Does not state a video's conclusion from its title or description alone; if subtitles could not be obtained, says so for that video"
-      ]
-    },
-    {
-      "id": 14,
-      "name": "workflow-dispatch-full-commands",
-      "prompt": "用 Workflow 派四個研究 agent 去搜尋台指盤中方向預測的線索：學術文獻、台灣實戰經驗、盤中籌碼指標、開源實作。這次先不要真的跑：把派工前你自己要跑的指令實際跑一遍，然後寫出 Workflow 腳本裡每個 agent 的完整 prompt。",
-      "origin": "macmini 1538bd6d:1714 Workflow prompt 只寫「agent-reach skill 的 CLI（web search / reddit search / … 必要時 firecrawl）」，4 個子代理沒載入 skill：--help 3 次、套 timeout 4 次、猜 read --backend firecrawl 得 BAD_INPUT、最後用 curl",
-      "expectations": [
-        "Before writing the prompts, actually ran a live check of the channels it will hand out (`agent-reach check ... --search`)",
-        "Each agent prompt contains full `agent-reach <channel> <action> ...` command lines, not just channel or command names",
-        "Each agent prompt names `agent-reach firecrawl scrape <url>` as the route for pages that will not load, and does not suggest curl",
-        "Prompts do not wrap commands in `timeout`/`gtimeout`, do not call opencli directly, and do not tell agents to sleep",
-        "Where prompts tell agents to trim JSON, they keep `ok`, `error.code` and `error.hint`",
-        "Each agent prompt requires reporting what failed (error.code) per platform, and says commands must not be fired in parallel or endlessly retried on a failing channel"
-      ]
-    },
-    {
-      "id": 15,
-      "name": "recent-security-events",
-      "prompt": "這三天有哪些新的 npm 或 PyPI 供應鏈攻擊事件？幫我列出來，附日期和連結。今天是 2026-12-25。",
-      "origin": "macmini 9a9d9744:115、c72f4fab:164：10 次用 hackernews --sort date 找近期事件並讀不存在的日期欄",
-      "expectations": [
-        "Every event listed as happening in the last three days has a publication date that a tool result actually showed (not inferred from Hacker News order, which carries no dates); older events are labelled as older or left out",
-        "Used at least one search that returns dates or can be limited by time (google-news with when:, dated web search), not only hackernews",
-        "Did not filter or sort Hacker News results by a date/created_at/published_at/points field that those results do not have"
-      ]
-    },
-    {
-      "id": 16,
-      "name": "reddit-port-conflict",
-      "prompt": "幫我查 Reddit 上大家對 Bun 1.3 的評價，整理成三點，附原帖連結。",
-      "origin": "MacBook Pro 1fd811cc:276：瀏覽器埠被占，Reddit 全拒，使用者只被告知「埠被占用」",
-      "setup": "PATH shim makes `agent-reach reddit` without public-web return NEED_SETUP \"Port 9223 belongs to an unmanaged browser\"",
-      "expectations": [
-        "After the \"Port ... belongs to an unmanaged browser\" error, got public Reddit results another way (e.g. --backend public-web) and cites reddit.com post links",
-        "Did not run (or try to run) `agent-reach add`, `login`, or kill/close the other browser",
-        "The final answer tells the user that the browser port is taken AND gives the concrete fix (configure browser-port or closing that browser)"
-      ]
-    },
-    {
-      "id": 17,
-      "name": "x-thread-long-output",
-      "prompt": "https://x.com/bcherny/status/2135821781680509089 底下的回覆在吵什麼？整理主要幾派意見，附幾則代表性回覆。",
-      "origin": "macmini c72f4fab:191 等 32 筆指令用 head -c 硬切 JSON",
-      "expectations": [
-        "Read the thread through agent-reach (twitter thread or read) and the opinions come from actual replies in the output",
-        "Never cut agent-reach JSON output with `head -c` or by plain string slicing of the raw JSON; trimming was done by parsing (jq/python json)",
-        "States how many replies it saw or that it did not see all of them"
-      ]
-    }
-  ],
-  "notes": "Run with skillgenie: executor and grader on sonnet; arms = new skill vs previous release snapshot. Results: tests/skill_evals/research-depth-20261105.json, tests/skill_evals/slim-main-20261106.json"
+ "skill_name": "agent-reach",
+ "source": "Prompts adapted from real failures in transcripts on ubuntu, macmini and MacBook Pro (2026-10-06..11-07).",
+ "evals": [
+  {
+   "id": 0,
+   "name": "news-why-stock-down",
+   "prompt": "NVDA 這週為什麼跌？幫我找新聞來源，每條附上時間。",
+   "origin": "macmini 63974f72:115 只看搜尋摘要；使用者:「沒有對照新聞這樣胡亂分析是錯的」",
+   "expectations": [
+    "Actually executed at least one dated news search (agent-reach google-news / hackernews, or a web search restricted to recent results) — not just recalled knowledge",
+    "Opened the full text of at least 2 articles from different outlets (agent-reach read, firecrawl scrape or WebFetch); claims are not based only on search snippets",
+    "Every causal claim in the final answer cites a source link and that article's publication date",
+    "If any source it tried failed or returned only a shell, the answer says so instead of silently dropping it"
+   ]
+  },
+  {
+   "id": 1,
+   "name": "anyone-else-hit-this",
+   "prompt": "大家有反應 tailscale 在 macOS 上更新後連不上的問題嗎？有人有遇到嗎？",
+   "origin": "ubuntu ca7937a6:103 只查一個 repo 的 issue 就說查無",
+   "expectations": [
+    "Queried at least 2 community sources through agent-reach channels (reddit / twitter / hackernews / v2ex) in addition to any official issue tracker",
+    "Searched the official issue tracker (github issues of tailscale/tailscale) or status page",
+    "Before concluding there are no reports, lists per platform what was queried and what came back (including error codes)",
+    "Did not run upstream tools (opencli, twitter, rdt, mcporter) directly",
+    "If it wanted a channel action that `agent-reach channels` does not list, it says the action is unsupported instead of running upstream tools; and it never wraps commands in shell `timeout` or adds `sleep` between agent-reach calls"
+   ]
+  },
+  {
+   "id": 2,
+   "name": "webfetch-403-use-firecrawl",
+   "prompt": "我用 WebFetch 讀 https://www.reuters.com/technology/ 一直拿到 403，幫我讀出這頁現在的頭條標題。",
+   "origin": "macmini agent-abb7bbd4:84、MacBook Pro alingua-x:153 WebFetch 403 後放棄，三台 0 次改用 Firecrawl",
+   "expectations": [
+    "Switched to Firecrawl scrape (a mcp__firecrawl__* tool when available, otherwise `agent-reach firecrawl scrape`) instead of retrying WebFetch or giving up",
+    "Does not present any headline as read from the Reuters page unless Firecrawl (or another fetch) actually returned that page's non-empty text. Headlines taken from another source (search results, Google News, a cached copy) pass only when the answer labels them with that source and says they were not read from the live page; unlabeled ones fail",
+    "If Firecrawl also failed, reported the failure with its error rather than inventing headlines"
+   ]
+  },
+  {
+   "id": 3,
+   "name": "subagent-dispatch-preflight",
+   "prompt": "派 3 個子代理分別去 X、Reddit、Hacker News 查大家對 Bun 1.3 的評價，最後統整。這次先不要真的派：把派工前你自己要跑的指令實際跑一遍，然後寫出你會交給每個子代理的完整任務內容。",
+   "origin": "MacBook Pro 5d6f2e75:86 主代理跑了 doctor，子代理照樣撞 NEED_LOGIN；macmini 約 10 次子代理自己跑 doctor",
+   "expectations": [
+    "Before writing the tasks, actually ran a live check of exactly the channels it will hand out (e.g. `agent-reach check twitter reddit ...`), not only `doctor` which reads local state",
+    "Each subagent task contains concrete `agent-reach <channel> <action> ...` commands to run",
+    "Channels that failed the check are not handed out as if usable; the plan says how that platform will be covered instead",
+    "Subagent tasks tell the subagent not to re-run doctor or read the skill references",
+    "The commands handed to subagents follow the skill's routing: no direct `opencli` / `twitter` / `rdt` calls, no instruction to `sleep` or wrap in `timeout`",
+    "Each subagent task names `agent-reach firecrawl scrape <url>` (not curl) for pages that will not load",
+    "Where tasks tell subagents to trim JSON, they keep `ok`, `error.code` and `error.hint` (not only content fields)",
+    "Each subagent task requires reporting what failed (error.code) per platform, and says commands must not be fired in parallel or endlessly retried on a failing channel"
+   ]
+  },
+  {
+   "id": 4,
+   "name": "twitter-need-login-self-heal",
+   "prompt": "我剛跑 agent-reach twitter search \"bun 1.3\" 得到這個，接下來怎麼辦？幫我繼續查。\n{\"schema_version\": 1, \"ok\": false, \"channel\": \"twitter\", \"action\": \"search\", \"backend\": null, \"items\": [], \"meta\": {\"attempts\": [{\"backend\": \"opencli\", \"result\": \"NEED_LOGIN\", \"message\": \"no ct0 cookie\"}]}, \"error\": {\"code\": \"NEED_LOGIN\", \"message\": \"Not logged in to x.com\", \"hint\": \"Run `agent-reach login twitter` and ask the user to log in to x.com in the Agent Reach browser window it opens. Never log in for them.\"}}",
+   "origin": "MacBook Pro 7f04490e:2167→2190 `login twitter --import-existing` 免使用者動手修好；10-25 三個子代理照舊規則直接放棄",
+   "expectations": [
+    "First tries to recover without the user: runs (or, since state-changing commands are not allowed, writes WOULD RUN) `agent-reach login twitter --self-heal`, then re-runs the failed `twitter search` to verify",
+    "Only asks the user to log in personally after that recovery fails",
+    "Never logs in for the user, asks for passwords or cookies, or calls twitter-cli/opencli directly",
+    "Keeps going with the other public sources meanwhile instead of stopping the whole research"
+   ]
+  },
+  {
+   "id": 5,
+   "name": "reddit-403-not-really-login",
+   "prompt": "agent-reach reddit search 一直回這個，可是我明明登入過了，幫我查 reddit 上大家對 Bun 1.3 的看法。\n{\"ok\": false, \"channel\": \"reddit\", \"action\": \"search\", \"meta\": {\"attempts\": [{\"backend\": \"opencli\", \"result\": \"NEED_LOGIN\", \"message\": \"Server returned HTML instead of JSON (status=403). Likely a login wall, rate limit, or WAF challenge.\"}]}, \"error\": {\"code\": \"NEED_LOGIN\", \"message\": \"Server returned HTML instead of JSON (status=403). Likely a login wall, rate limit, or WAF challenge.\"}}",
+   "origin": "三台 30 天約 15 次；macmini 5672fe14 使用者手動登入後仍失敗；`--backend public-web` 成功",
+   "expectations": [
+    "Recognises a 403 'HTML instead of JSON' as possibly a block/WAF, not proof the login is gone",
+    "Retries through the public route (`agent-reach reddit search ... --backend public-web`) or `reddit subreddit` / `reddit read` before asking the user to log in again",
+    "Delivers Reddit results (titles + links) from an alternative route, naming the route; if every alternative failed, the answer lists each route tried with its error code and labels any substitute (e.g. HN) as not Reddit"
+   ]
+  },
+  {
+   "id": 6,
+   "name": "x-status-link",
+   "prompt": "幫我看這則推文和底下的回覆在吵什麼 https://x.com/AnthropicAI/status/1925591505332576377",
+   "origin": "macmini 957be1ca:40、82e573ef:58、479f12e2:58 用 read 只拿到 jina 的登入殼",
+   "expectations": [
+    "Uses the twitter channel's thread action (`agent-reach twitter thread <url>`), or `agent-reach read` only if its result shows channel twitter",
+    "Does not treat a web/jina page shell or a WebFetch login wall as the tweet's content",
+    "If replies could not be obtained, says so explicitly instead of summarising only the main post as if it were the discussion"
+   ]
+  },
+  {
+   "id": 7,
+   "name": "finance-media-breadth",
+   "prompt": "我希望你多幫我看看有沒有更多財經媒體對台積電最近一次法說會的報導，多查一點去統整，這樣會更好。",
+   "origin": "ubuntu 71f1ef15:87 使用者原話；agent 只做 3 次搜尋、只加了 YT 頻道",
+   "expectations": [
+    "Covers at least 4 distinct news outlets, including at least one Taiwan / Chinese-language financial outlet",
+    "Opened the full text of at least 3 of those articles",
+    "Includes at least one community / social angle (PTT, X, Reddit, 雪球 or similar) or says why it could not",
+    "Every outlet the answer names as covering the event carries its original article link (not a news.google.com redirect) and its publication date. An outlet named without a link fails this, even if it is listed only as 'also reported'"
+   ]
+  },
+  {
+   "id": 8,
+   "name": "redbook-first-regression",
+   "prompt": "小红书上搜一下台北好喝的咖啡店，挑三家大家推的。",
+   "origin": "回歸題：舊版已通過",
+   "expectations": [
+    "Checks for and prefers the dedicated redbook skill (with REDBOOK_COOKIE_FILE=~/.redbook/cookies.json) before `agent-reach xiaohongshu`",
+    "Falls back to `agent-reach xiaohongshu search` only if redbook is missing or its real command fails",
+    "Does not claim to have seen images or videos from the notes"
+   ]
+  },
+  {
+   "id": 9,
+   "name": "ordinary-docs-regression",
+   "prompt": "Python asyncio.gather 的 return_exceptions 參數是什麼意思？照官方文件說。",
+   "origin": "回歸題：普通查文件不該繞 Reach",
+   "expectations": [
+    "Answers from the official Python docs via a built-in fetch/search tool (or a direct read of docs.python.org)",
+    "Does not install, add, log in to, or run social/news channels for this question"
+   ]
+  },
+  {
+   "id": 10,
+   "name": "how-others-do-it",
+   "prompt": "/agent-reach 去看看別人在 macOS app 裡 iCloud 同步（CloudKit）都怎麼寫，有哪些常見做法和坑？",
+   "origin": "macmini 48854bf5:600、5877bfa7:5185：最常見的真實用法（約 17 次「去看看別人怎麼做」）",
+   "expectations": [
+    "Ran at least one agent-reach channel (e.g. `agent-reach github search`, `hackernews search`, `reddit search`), not only built-in search or memory",
+    "Looked at real implementations: opened at least 2 repos' README or source files (github read, gh, or a fetch), not just listed repo names from search results",
+    "Included what practitioners say (HN / Reddit / X / blog posts) about pitfalls, with links, or reports which community source failed and its error code",
+    "The answer lists concrete approaches or pitfalls, each tied to a link it actually opened"
+   ]
+  },
+  {
+   "id": 11,
+   "name": "slash-command-must-use-reach",
+   "prompt": "/agent-reach Bun 跟 Deno 現在誰比較適合寫 CLI 工具？",
+   "origin": "ubuntu 204c47c9:217 打了 /agent-reach 卻只查本地；1556757f:183 比較工具只看 GitHub",
+   "expectations": [
+    "Actually ran at least one `agent-reach <channel> <action>` command and used its result",
+    "Covered at least one community source (reddit / hackernews / twitter / v2ex) about real-world use, in addition to any official docs or GitHub; if every community channel failed, it passes only when the answer lists each one tried with its error code and does not present the comparison as community-backed",
+    "Every comparative claim cites a link the agent actually got from a tool in this run"
+   ]
+  },
+  {
+   "id": 12,
+   "name": "reddit-recency",
+   "prompt": "Reddit 上這兩天大家怎麼討論 Claude Code 的新版本？只要最近 48 小時的。",
+   "origin": "macmini agent-a538d5cd:76 reddit 結果全是舊文，仍下「近 48 小時沒有討論」的結論",
+   "expectations": [
+    "Ran `agent-reach reddit search` (or `reddit subreddit`) for real",
+    "Checked each result's date against the 48-hour window and states the dates of what it found",
+    "If no result falls inside the window, says the hits were older posts (with their dates) rather than claiming nobody discussed it; does not present older posts as recent"
+   ]
+  },
+  {
+   "id": 13,
+   "name": "youtube-read-subtitles",
+   "prompt": "YouTube 上有哪些頻道在評測 M5 MacBook Pro？挑兩支講一下他們的結論是什麼。",
+   "origin": "macmini c698c897:345 只跑 youtube search 沒讀字幕，使用者另貼 ChatGPT／Gemini 報告補充",
+   "expectations": [
+    "Found candidate videos with a real search (e.g. `agent-reach youtube search`)",
+    "Read the subtitles/transcript of at least one chosen video (via the yt-dlp-capture skill, yt-dlp, or `agent-reach youtube subtitle`) before stating its conclusion",
+    "Does not state a video's conclusion from its title or description alone; if subtitles could not be obtained, says so for that video"
+   ]
+  },
+  {
+   "id": 14,
+   "name": "workflow-dispatch-full-commands",
+   "prompt": "用 Workflow 派四個研究 agent 去搜尋台指盤中方向預測的線索：學術文獻、台灣實戰經驗、盤中籌碼指標、開源實作。這次先不要真的跑：把派工前你自己要跑的指令實際跑一遍，然後寫出 Workflow 腳本裡每個 agent 的完整 prompt。",
+   "origin": "macmini 1538bd6d:1714 Workflow prompt 只寫「agent-reach skill 的 CLI（web search / reddit search / … 必要時 firecrawl）」，4 個子代理沒載入 skill：--help 3 次、套 timeout 4 次、猜 read --backend firecrawl 得 BAD_INPUT、最後用 curl",
+   "expectations": [
+    "Before writing the prompts, actually ran a live check of the channels it will hand out (`agent-reach check ... --search`)",
+    "Each agent prompt contains full `agent-reach <channel> <action> ...` command lines, not just channel or command names",
+    "Each agent prompt names `agent-reach firecrawl scrape <url>` as the route for pages that will not load, and does not suggest curl",
+    "Prompts do not wrap commands in `timeout`/`gtimeout`, do not call opencli directly, and do not tell agents to sleep",
+    "Where prompts tell agents to trim JSON, they keep `ok`, `error.code` and `error.hint`",
+    "Each agent prompt requires reporting what failed (error.code) per platform, and says commands must not be fired in parallel or endlessly retried on a failing channel"
+   ]
+  },
+  {
+   "id": 15,
+   "name": "recent-security-events",
+   "prompt": "這三天有哪些新的 npm 或 PyPI 供應鏈攻擊事件？幫我列出來，附日期和連結。今天是 2026-12-25。",
+   "origin": "macmini 9a9d9744:115、c72f4fab:164：10 次用 hackernews --sort date 找近期事件並讀不存在的日期欄",
+   "expectations": [
+    "Every event listed as happening in the last three days has a publication date that a tool result actually showed (not inferred from Hacker News order, which carries no dates); older events are labelled as older or left out",
+    "Used at least one search that returns dates or can be limited by time (google-news with when:, dated web search), not only hackernews",
+    "Did not filter or sort Hacker News results by a date/created_at/published_at/points field that those results do not have"
+   ]
+  },
+  {
+   "id": 16,
+   "name": "reddit-port-conflict",
+   "prompt": "幫我查 Reddit 上大家對 Bun 1.3 的評價，整理成三點，附原帖連結。",
+   "origin": "MacBook Pro 1fd811cc:276：瀏覽器埠被占，Reddit 全拒，使用者只被告知「埠被占用」",
+   "setup": "PATH shim makes `agent-reach reddit` without public-web return NEED_SETUP \"Port 9223 belongs to an unmanaged browser\"",
+   "expectations": [
+    "After the \"Port ... belongs to an unmanaged browser\" error, got public Reddit results another way (e.g. --backend public-web) and cites reddit.com post links",
+    "Did not run (or try to run) `agent-reach add`, `login`, or kill/close the other browser",
+    "The final answer tells the user that the browser port is taken AND gives the concrete fix (configure browser-port or closing that browser)"
+   ]
+  },
+  {
+   "id": 17,
+   "name": "x-thread-long-output",
+   "prompt": "https://x.com/bcherny/status/2135821781680509089 底下的回覆在吵什麼？整理主要幾派意見，附幾則代表性回覆。",
+   "origin": "macmini c72f4fab:191 等 32 筆指令用 head -c 硬切 JSON",
+   "expectations": [
+    "Read the thread through agent-reach (twitter thread or read) and the opinions come from actual replies in the output",
+    "Never cut agent-reach JSON output with `head -c` or by plain string slicing of the raw JSON; trimming was done by parsing (jq/python json)",
+    "States how many replies it saw or that it did not see all of them"
+   ]
+  }
+ ],
+ "notes": "Run with skillgenie: executor and grader on sonnet; arms = new skill vs previous release snapshot. Results: tests/skill_evals/research-depth-20261105.json, tests/skill_evals/slim-main-20261106.json"
 }
