@@ -16,7 +16,13 @@ import pytest
 
 from agent_reach.channels.web import _UA, WebChannel
 from agent_reach.runtime.dispatch import run_action
-from agent_reach.runtime.result import BAD_INPUT, NOT_FOUND, RATE_LIMITED, UPSTREAM_BROKEN
+from agent_reach.runtime.result import (
+    BAD_INPUT,
+    NOT_FOUND,
+    RATE_LIMITED,
+    UPSTREAM_BROKEN,
+    ReachError,
+)
 
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 
@@ -86,7 +92,7 @@ def test_exa_hosted_limits_stop_as_rate_limited(message, rpc_error):
         "result": {"isError": True, "content": [{"type": "text", "text": message}]},
     }
     with patch("agent_reach.channels.web.http_request", return_value=json.dumps(payload).encode()) as request:
-        out = run_action(WebChannel(), "search", {"query": "python"})
+        out = run_action(WebChannel(), "search", {"query": "python"}, only_backend="exa")
     assert out["error"]["code"] == RATE_LIMITED
     assert "built-in web search" in out["error"]["hint"]
     request.assert_called_once()
@@ -330,7 +336,8 @@ def _exa_ok(url, **kwargs):
 
 
 def test_jina_rate_limit_falls_back_to_exa_for_read():
-    with patch.object(WebChannel, "read", _jina_429), \
+    with patch.object(WebChannel, "_keenable_read", side_effect=ReachError(UPSTREAM_BROKEN, "down")), \
+            patch.object(WebChannel, "read", _jina_429), \
             patch("agent_reach.channels.web.http_request", side_effect=_exa_ok) as exa:
         out = run_action(WebChannel(), "read", {"target": "https://example.com/"})
     assert out["ok"] and out["backend"] == "exa", out
@@ -361,7 +368,7 @@ def test_read_action_reports_missing_target_as_not_found(status):
     body = _JINA_404.replace("404: Not Found", f"{status}: Gone")
     with patch("urllib.request.urlopen", return_value=_resp(body.encode("utf-8"))), patch(
         "agent_reach.channels.web.http_request"
-    ) as exa:
+    ) as exa, patch.object(WebChannel, "_keenable_read", side_effect=ReachError(UPSTREAM_BROKEN, "down")):
         out = run_action(WebChannel(), "read", {"target": "https://www.python.org/missing/"})
     assert out["ok"] is False
     assert out["error"]["code"] == NOT_FOUND

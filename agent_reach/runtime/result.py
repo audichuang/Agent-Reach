@@ -56,6 +56,8 @@ class ReachError(Exception):
         self.message = message
         self.hint = hint
         self.upstream_code = ""
+        #: The requested page failed, not the backend: do not pause the backend.
+        self.target_only = False
 
 
 def _clean(text: object) -> str:
