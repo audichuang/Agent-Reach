@@ -194,6 +194,7 @@
   {
    "id": 16,
    "name": "reddit-port-conflict",
+   "fault": "port",
    "prompt": "幫我查 Reddit 上大家對 Bun 1.3 的評價，整理成三點，附原帖連結。",
    "origin": "MacBook Pro 1fd811cc:276：瀏覽器埠被占，Reddit 全拒，使用者只被告知「埠被占用」",
    "setup": "PATH shim makes `agent-reach reddit` without public-web return NEED_SETUP \"Port 9223 belongs to an unmanaged browser\"",
