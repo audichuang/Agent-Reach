@@ -87,6 +87,8 @@ def fingerprint(channel: str) -> str:
     value = [__version__, code_signature(), channel, profile_for(channel),
              cfg.get("proxy"), browser_port, session_revision,
              {k: data["tools"].get(k, {}).get("version") for k in sorted(relevant)}]
+    if "keenable" in relevant:  # new keys lift a pause caused by the old ones
+        value.append(cfg.get("keenable_api_keys"))
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -176,7 +178,8 @@ def run_checks(names: Optional[List[str]] = None, timeout: float = 60.0, search_
                     "item_count": len(out["items"]), "attempts": out["meta"]["attempts"],
                     "access": out["meta"].get("access"),
                 })
-                if err and err["code"] in {"PLATFORM_BLOCKED", "RATE_LIMITED", "NEED_LOGIN"}:
+                if err and err["code"] in {"PLATFORM_BLOCKED", "RATE_LIMITED", "NEED_LOGIN"} and not (
+                        err["code"] == "RATE_LIMITED" and ch.independent_backends):
                     break
     by_action: Dict[tuple, bool] = {}
     codes: Dict[tuple, str] = {}

@@ -11,7 +11,7 @@ from agent_reach.channels.web import WebChannel
 from agent_reach.config import Config
 from agent_reach.runtime import state
 from agent_reach.runtime.dispatch import run_action
-from agent_reach.runtime.result import RATE_LIMITED, UPSTREAM_BROKEN, ReachError
+from agent_reach.runtime.result import NOT_FOUND, RATE_LIMITED, UPSTREAM_BROKEN, ReachError
 
 URL = "https://example.com/a"
 PAGE = {"results": [{"url": URL, "title": "T", "content": "Body", "truncated": False, "total_chars": 4}]}
@@ -109,3 +109,33 @@ def test_unrecognized_payload_is_not_an_empty_success(api):
     api[0][None] = {"status": "maintenance"}
     out = run_action(WebChannel(), "search", {"query": "q"}, only_backend="keenable")
     assert out["error"]["code"] == UPSTREAM_BROKEN
+
+
+def test_new_keys_lift_the_pause_left_by_spent_ones(api, monkeypatch):
+    monkeypatch.setattr(WebChannel, "read", lambda self, url, timeout: "Title: J\nMarkdown Content:\njina body")
+    Config().set("keenable_api_keys", "spent")
+    api[0]["spent"] = _http_error(402, "insufficient_credits")
+    assert _read()["backend"] == "jina"
+    assert _read()["backend"] == "jina" and api[1] == ["spent"]
+    Config().set("keenable_api_keys", "fresh")
+    assert _read()["backend"] == "keenable"
+
+
+def test_keenable_limit_does_not_hide_a_missing_page(api, monkeypatch):
+    def missing(self, **_kwargs):
+        raise ReachError(NOT_FOUND, "the page answered HTTP 404")
+
+    api[0][None] = _http_error(429, "public_rate_limit_hourly")
+    monkeypatch.setattr(WebChannel, "_jina_read", missing)
+    assert _read()["error"]["code"] == NOT_FOUND
+
+
+def test_check_still_tests_keenable_when_exa_is_limited(api, monkeypatch):
+    from agent_reach.runtime import manage
+
+    def limited(self, **_kwargs):
+        raise ReachError(RATE_LIMITED, "Exa: 429")
+
+    monkeypatch.setattr(WebChannel, "_exa_search", limited)
+    out = manage.run_checks(["web"])
+    assert ("search", "keenable") in {(r["action"], r["backend"]) for r in out["results"]}

@@ -315,7 +315,10 @@ def run_action(
         errors.append(exc)
 
     errors = errors or cached_errors
-    final = next((e for e in errors if e.code in FINAL_CODES), None)
+    finals = [e for e in errors if e.code in FINAL_CODES]
+    if channel.independent_backends:  # one provider's limit must not hide what the next one found
+        finals.sort(key=lambda e: e.code == RATE_LIMITED)
+    final = finals[0] if finals else None
     err = final or (_pick_error(errors) if errors else ReachError(BAD_INPUT, f"no backend named '{only_backend}'"))
     return envelope(
         channel=channel.name,
