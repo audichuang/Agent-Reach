@@ -14,11 +14,10 @@ One command for every platform: `agent-reach`. Read-only; prints one JSON object
 ## Choosing a route
 
 - When Agent Reach MCP tools (such as `search`, `read`, `trend_scan`) are mounted in this session and cover the target platform, call them directly instead of reading `references/*.md` or running local `agent-reach` commands; the rules below are for the local CLI.
-- When the user typed /agent-reach, run at least one Reach channel; answering only with gh, built-in search or other tools ignores what they asked for.
+- When the user typed /agent-reach, run at least one Reach channel; do not answer only with gh or built-in search.
 - For news, opinion, reputation and "has anyone else hit this", Reach is a primary source alongside built-in search, not a fallback: built-in search sees the web index, not discussions on X, Reddit, V2EX or Xueqiu, and cannot sort news by publication date.
 - A platform with a dedicated skill installed here (e.g. redbook for XiaoHongShu) goes to that skill first; come back to Reach only when its real command fails. See [downstream notes](references/downstream.md).
 - Added channels (defaults, or added with `add`) go straight to the site tool; channels not added first try anonymous public web (marked `backend: public-web`). A platform name or link only identifies the source; it never triggers install or login.
-- Snippets, page shells, comment counts and subtitle track lists are not body text, comments or subtitles; say which you have.
 
 ```bash
 agent-reach channels                      # actions and params per channel; run it when unsure
@@ -30,7 +29,7 @@ Call only through `agent-reach`, never `opencli`, `twitter`, `rdt` or `mcporter`
 
 ## Research and news
 
-Users have complained "analysing without checking the news is wrong" and "no big picture": concluding from search snippets or a single source is the most common mistake here.
+The most common mistake here is concluding from search snippets or a single source.
 
 1. **Find dated reports first**: `google-news search` (Chinese finance: `--lang zh-TW --region TW` or `--lang zh-CN --region CN`), `hackernews search` for tech/developer topics, then built-in search narrowed by date.
 2. **Read originals**: read the full text of several articles from different outlets; snippets and headlines are not evidence for causal claims ("why did the stock drop" needs the article's own explanation). `google-news` links (`news.google.com/rss/articles/…`) are redirects that every fetcher returns as an empty shell: find the original URL from the headline and read that; steps in [Research details](references/research.md).
@@ -68,25 +67,22 @@ When WebFetch or `read` hits 403, a timeout, a connection reset, a verification 
   ```bash
   agent-reach … | jq -c '{ok,error,attempts:.meta.attempts,items:[.items[]|{title,url,published_at,text:(.text//""|.[0:500])}]}'
   ```
-- `ok: false` → branch on `error.code` and follow `error.hint`:
+- `ok: false` → follow `error.hint`; the table covers what the hint leaves out or needs special handling:
 
 | error.code | What to do |
 |---|---|
 | `NEED_SETUP` | `Port … belongs to an unmanaged browser`: another program holds the browser port and `add` will not help; for public queries add `--backend public-web`, and tell the user the port command from the hint. Otherwise a dependency or key is missing. Run `agent-reach add <channel>` as hinted; for a key, the user provides it, then `agent-reach configure <key>` |
 | `NEED_LOGIN` | If `message` mentions 403 or HTML instead of JSON, handle it as `UPSTREAM_BROKEN`. For browser-login channels (`login.via: browser` in `channels`) run `agent-reach login <channel> --self-heal` yourself, then re-run the action that failed. Only if it is refused (the user logged out or chose the account manually) or still fails, ask the user; details in [Sessions and the dedicated browser](references/sessions.md). Never log in for them or ask for a password |
 | `UPSTREAM_BROKEN` | The platform is having trouble; `message` is what was reported. A 403 or "HTML instead of JSON" is usually a WAF, not a logout. If `channels` shows a non-empty public_web for that action and `meta.attempts` has not tried public-web, use `--backend public-web`; otherwise run another action of the channel (e.g. `reddit subreddit <relevant sub>`, `reddit read`). Tell the user by platform name, without naming tools; never retry in a loop |
-| `TIMEOUT` | Check the failed stage and channel status; do not retry or reopen windows in a loop |
 | `RATE_LIMITED` | From the site tool: Reach pauses the whole channel for an hour; stop using it, do not switch backends. From `--backend public-web`: the shared web search is limited, not the platform; run another action of the channel as in the row above. The `web` channel switches providers by itself, so a rate limit there means all are used up: read the page with `agent-reach firecrawl scrape <url>` (separate quota) instead of giving up |
 | `PLATFORM_BLOCKED` | The platform wants verification (captcha/risk check). Stop; the user resolves it on the official page. Do not switch accounts or backends |
-| `BUSY` | The browser stayed full for the 2-minute wait, or the user has a login window open. Retry later, or after the user says they are logged in; do not close the window or switch profiles |
 | `NOT_FOUND` | Search actions: no results, search once more with fewer or different words. Read actions: the content does not exist; check the link or ID |
-| `BAD_INPUT` | Wrong arguments; run `agent-reach channels` for usage |
 
-`PLATFORM_BLOCKED`, `RATE_LIMITED` and `BUSY` are hard stops: no retrying the stopped route with other accounts, backends or browsers (public-web rate limits: see above). A network failure or a failure on one machine does not mean "the platform requires login". If the user skips login, still deliver the public results already gathered. Run `agent-reach update` once, after the user agrees, only if the message points to an outdated tool.
+`PLATFORM_BLOCKED`, `RATE_LIMITED` and `BUSY` are hard stops: no retrying the stopped route with other accounts, backends or browsers (public-web rate limits: see above). A network failure or a failure on one machine does not mean "the platform requires login". Run `agent-reach update` once, after the user agrees, only if the message points to an outdated tool.
 
 ## Login and the dedicated browser
 
-Browser channels share one dedicated browser (CloakBrowser preferred, else installed Chrome). It runs headless, closes after 10 idle minutes and reopens on the next call. The first time a site is used, if the user's Chrome is connected to the OpenCLI extension, that site's login is copied automatically. Refreshing, choosing a source and logging out are in [Sessions](references/sessions.md): read it when the user wants to log in, log out or switch accounts, or when `--self-heal` does not fix a login.
+Browser channels share one dedicated browser that opens and closes by itself. The first time a site is used, if the user's Chrome is connected to the OpenCLI extension, that site's login is copied automatically. When the user wants to log in, log out or switch accounts, or `--self-heal` does not fix a login, read [Sessions](references/sessions.md).
 
 ## Platform notes
 
@@ -104,7 +100,7 @@ Browser channels share one dedicated browser (CloakBrowser preferred, else insta
 
 {{CHANNEL_TABLE}}
 
-`default` channels are installed by default and can be removed; updates never add a removed one back. The `login` column is the authentication entry point, not a prerequisite for public content.
+The `login` column is the authentication entry point, not a prerequisite for public content.
 
 ## After installation
 
@@ -112,27 +108,20 @@ After `agent-reach setup`, show `result.installation_report.markdown` to the use
 
 ## When the user wants to manage Agent Reach
 
-| User says | You run |
-|---|---|
-| Add a platform | `agent-reach add <channel>`; dependencies install automatically. Tell the user only what they must do (log in or provide a key) |
-| Remove a platform | `agent-reach remove <channel>` |
-| Log in / login expired | Follow the `NEED_LOGIN` row above; when the user wants to log in themselves, `agent-reach login <channel>` opens a window for them |
-| Log out | `agent-reach logout <channel>` |
-| Status / what works | `agent-reach doctor --text` (local state only); for a live test `agent-reach check <channel...> --text` |
-| Upgrade / update | `agent-reach update` |
-| Uninstall | show `agent-reach uninstall --dry-run` first, then `agent-reach uninstall` once they confirm |
-| Another AI should use it | `agent-reach skill link <that AI's skills folder>`; `agent-reach skill` shows where it is placed now |
-| An AI should not get it user-wide (e.g. registered per project) | `agent-reach skill unlink <that AI's skills folder>`; setup and update no longer put it back |
+`agent-reach help` lists every command. What it does not make clear:
 
-Troubleshooting, browser maintenance and uninstall details are in [Maintenance](references/maintenance.md): read it when an update fails, the browser will not start, or the user wants to uninstall.
+- `add` installs dependencies by itself; tell the user only what they must do (log in or provide a key).
+- For an expired login follow the `NEED_LOGIN` row above; run `agent-reach login <channel>` only when the user wants to log in themselves, in the window it opens.
+- `doctor --text` reads local state only and cannot see an expired login; to know what works now, run `agent-reach check <channel...> --text`.
+- To uninstall, show `agent-reach uninstall --dry-run` first, then run `agent-reach uninstall` once they confirm.
+
+When an update fails, the browser will not start, or the user wants to uninstall, read [Maintenance](references/maintenance.md).
 
 ## When there is a new version
 
-Any result with `meta.update` means a newer version exists. This machine runs a private downstream: read [downstream notes](references/downstream.md) before answering. Mention it once per conversation, in the user's language and plain words:
+Any result with `meta.update` means the public upstream has a newer version; this machine runs a private downstream and gets it only after upstream is merged into the private `local` branch. Once per conversation, in plain words, tell the user the new upstream version (`meta.update.latest`) and 1 to 3 points on what changed (`meta.update.notes`), and ask whether to arrange that sync; see [downstream notes](references/downstream.md).
 
-1. Agent Reach has a new version (`meta.update.latest`).
-2. What changed: 1 to 3 short points from `meta.update.notes`.
-3. Ask whether to update; run `agent-reach update` only after the user agrees.
+Run `agent-reach update` only once `local` is synced and the user agrees; before that it only reinstalls the private branch.
 
 ## Red lines
 

@@ -18,7 +18,6 @@ agent-reach firecrawl status <crawl 任务 ID>
 ```
 
 - 单页用 scrape；只要 URL 用 map；要多页正文才 crawl。URL、路径、页数收窄到任务需要的范围。
-- 成功 = 非空正文 + 正确来源 URL；空正文、验证码页不算。
 - crawl 可能直接返回页面，也可能只返回任务 ID（在 `items[].raw.id`）。保留 ID，用 `status` 查同一任务，不重复提交。`TIMEOUT` 且没拿到 ID 时，结果未知：照实报告，不重提、不改用别的采集方式。
 - 完成后说明实际覆盖了哪些页，对照 `raw.status`、`raw.total`。
 - map 空列表只表示本次没发现 URL；可从目标页链接或已知 sitemap 逐页 scrape。crawl 失败时对已知 URL 有界逐页 scrape，并说明覆盖不足，不能当成整站采集。

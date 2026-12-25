@@ -14,11 +14,10 @@ metadata:
 ## 选路
 
 - 当前会话已挂载 Agent Reach MCP 工具（如 `search`、`read`、`trend_scan`）且覆盖目标平台时，直接调用 MCP，不再读 `references/*.md` 或跑本地 `agent-reach` 命令；以下规则用于本地 CLI。
-- 用户打了 /agent-reach，至少要实际跑一条 Reach 渠道；只用 gh、自带搜索等其他工具答完，等于没照用户的意思做。
+- 用户打了 /agent-reach，至少要实际跑一条 Reach 渠道，不能只用 gh 或自带搜索答完。
 - 新闻、舆情、口碑、"有没有人遇到"这类问题，Reach 与自带搜索并列为主要来源，不是兜底：自带搜索偏网页索引，看不到 X、Reddit、V2EX、雪球里的讨论，也排不了新闻发布时间。
 - 本机已装专门技能的平台（如小红书的 redbook）先用该技能，它的实际命令失败才回到 Reach；见 [下游说明](references/downstream.md)。
 - 已加上的渠道（默认渠道或 `add` 过）直接走站内工具；没加的先试免登录公开网页（结果标 `backend: public-web`）。平台名或链接只用来认出来源，不自动触发安装或登录。
-- 摘要、页面壳、评论计数、字幕轨道列表不等于正文、评论或字幕本身，要分别说明。
 
 ```bash
 agent-reach channels                      # 每个渠道的动作和参数，不确定时先跑
@@ -30,7 +29,7 @@ agent-reach read <链接>                   # 按链接自动选渠道
 
 ## 调研与新闻
 
-用户抱怨过"没有对照新闻就胡乱分析""不够大局观"：只看搜索摘要、只查一个来源就下结论是这里最常见的错。
+这里最常见的错：只看搜索摘要、只查一个来源就下结论。
 
 1. **先找带日期的报道**：`google-news search`（中文财经加 `--lang zh-TW --region TW` 或 `--lang zh-CN --region CN`）、科技/开发者话题加 `hackernews search`，再用自带搜索按时间收窄。
 2. **读原文**：挑不同媒体的几篇读全文；摘要和标题不能当因果证据（"股价为什么跌"必须有原文里的说法）。`google-news` 的 `news.google.com/rss/articles/…` 链接是跳转页，谁去抓都只拿到空壳：用标题找原文 URL 再读，步骤见 [调研细节](references/research.md)。
@@ -68,25 +67,22 @@ WebFetch 或 `read` 遇到 403、超时、连线重置、验证页、JS 空壳�
   ```bash
   agent-reach … | jq -c '{ok,error,attempts:.meta.attempts,items:[.items[]|{title,url,published_at,text:(.text//""|.[0:500])}]}'
   ```
-- `ok: false` → 看 `error.code`，照 `error.hint` 做：
+- `ok: false` → 照 `error.hint` 做；下表是 hint 没说全或要特别处理的：
 
 | error.code | 怎么办 |
 |---|---|
 | `NEED_SETUP` | `Port … belongs to an unmanaged browser`：别的程序占了浏览器端口，`add` 没用；公开查询先加 `--backend public-web`，并把 hint 里换端口的指令告诉用户。其他是缺依赖或密钥：按提示 `agent-reach add <渠道>`；要密钥时请用户本人提供，再 `agent-reach configure <key>` |
 | `NEED_LOGIN` | `message` 提到 403 或 HTML instead of JSON 时按 `UPSTREAM_BROKEN` 处理。浏览器登录的渠道（`channels` 里 `login.via: browser`）先自己跑 `agent-reach login <渠道> --self-heal`，再重跑原来失败的动作。它被拒绝（用户退出过或手动选过账号）或仍失败才问用户，细节见 [会话与专用浏览器](references/sessions.md)；你绝不代登、不要密码 |
 | `UPSTREAM_BROKEN` | 平台暂时有问题，`message` 是原话；403、"HTML instead of JSON" 多半是风控，不代表登出。`channels` 里该动作的 public_web 非空、且 `meta.attempts` 没试过 public-web 时换 `--backend public-web`；否则直接跑同渠道其他动作（如 `reddit subreddit <相关板块>`、`reddit read`）。用平台名告诉用户，不说工具名；不循环重试 |
-| `TIMEOUT` | 看失败阶段和渠道状态；不反复重试、不反复开窗 |
 | `RATE_LIMITED` | 站内工具返回的：Reach 暂停整个渠道一小时，停用该渠道、不换后端。`--backend public-web` 返回的：限流的是共用的网页搜索，平台本身没停，照上一行跑同渠道其他动作。`web` 渠道会自己换供应商，仍返回限流表示都用完了：要读的网页改用 `agent-reach firecrawl scrape <url>`（Firecrawl 不共用这个额度），不要就此放弃原文 |
 | `PLATFORM_BLOCKED` | 平台要求验证（验证码/风控）。停下，请用户在官方页面处理；不换账号、不换后端 |
-| `BUSY` | 浏览器排队 2 分钟仍满，或用户正开着登录窗口。过一会儿、或等用户说登好了再试；不关窗口、不切换配置 |
 | `NOT_FOUND` | 搜索动作：0 条结果，换更短或不同的词再搜一次；读取动作：内容不存在，核对链接或 ID |
-| `BAD_INPUT` | 参数不对，跑 `agent-reach channels` 看用法 |
 
-`PLATFORM_BLOCKED`、`RATE_LIMITED`、`BUSY` 是硬停：被停的那条路不换账号、后端或浏览器反复请求（public-web 与 `web` 的限流例外见上）。网络失败或某台机器的失败不能说成"平台必须登录"。用户跳过登录时，已拿到的公开结果照样交付。原话说明工具过时，才在用户同意后跑一次 `agent-reach update`。
+`PLATFORM_BLOCKED`、`RATE_LIMITED`、`BUSY` 是硬停：被停的那条路不换账号、后端或浏览器反复请求（public-web 与 `web` 的限流例外见上）。网络失败或某台机器的失败不能说成"平台必须登录"。原话说明工具过时，才在用户同意后跑一次 `agent-reach update`。
 
 ## 登录与专用浏览器
 
-浏览器渠道共用一个专用浏览器（优先 CloakBrowser，否则本机 Chrome），默认无头，闲置 10 分钟自动关闭，下次调用自动重开。第一次用某站时，若用户 Chrome 连着 OpenCLI 扩展，会自动复制该站登录。刷新、选来源、退出等见 [会话与专用浏览器](references/sessions.md)：用户要登录、退出、换账号，或 `--self-heal` 也救不回时读它。
+浏览器渠道共用一个专用浏览器，自动开关。第一次用某站时，若用户 Chrome 连着 OpenCLI 扩展，会自动复制该站登录。用户要登录、退出、换账号，或 `--self-heal` 也救不回时，读 [会话与专用浏览器](references/sessions.md)。
 
 ## 平台注意
 
@@ -104,7 +100,7 @@ WebFetch 或 `read` 遇到 403、超时、连线重置、验证页、JS 空壳�
 
 {{CHANNEL_TABLE}}
 
-`default` 是默认安装的渠道，也可以去掉，去掉后更新不会加回来。`login` 列是认证入口，不是查公开内容的前提。
+`login` 列是认证入口，不是查公开内容的前提。
 
 ## 安装完成时
 
@@ -112,27 +108,20 @@ WebFetch 或 `read` 遇到 403、超时、连线重置、验证页、JS 空壳�
 
 ## 用户要管理 Agent Reach 时
 
-| 用户说 | 你运行 |
-|---|---|
-| 加上某个平台 | `agent-reach add <渠道>`，依赖自动装好；只告诉用户他必须做的事（登录或提供密钥） |
-| 去掉某个平台 | `agent-reach remove <渠道>` |
-| 登录 / 登录过期 | 照上面 `NEED_LOGIN` 那行；用户要自己登录时 `agent-reach login <渠道>`，由本人在打开的窗口里登录 |
-| 退出登录 | `agent-reach logout <渠道>` |
-| 看看状态 / 哪些能用 | `agent-reach doctor --text`（只看本地状态）；实测跑 `agent-reach check <渠道…> --text` |
-| 升级 / 更新 | `agent-reach update` |
-| 卸载 | 先 `agent-reach uninstall --dry-run` 给用户看，确认后 `agent-reach uninstall` |
-| 让另一个 AI 也能用 | `agent-reach skill link <那个 AI 的 skill 目录>`；`agent-reach skill` 查看现在放在哪 |
-| 某个 AI 不要用户级的 skill（比如只按项目注册） | `agent-reach skill unlink <那个 AI 的 skill 目录>`；之后 setup 和 update 不再放回去 |
+全部命令见 `agent-reach help`。帮助里没写清楚的：
 
-故障排查、浏览器维护和卸载细节见 [维护说明](references/maintenance.md)：更新失败、浏览器起不来或要卸载时读它。
+- `add` 会自动装好依赖；只告诉用户他必须做的事（登录或提供密钥）。
+- 登录过期照上面 `NEED_LOGIN` 那行；用户要自己登录才跑 `agent-reach login <渠道>`，由本人在打开的窗口里登录。
+- `doctor --text` 只看本地状态，看不出登录过期；要知道现在能不能用，跑 `agent-reach check <渠道…> --text`。
+- 卸载先跑 `agent-reach uninstall --dry-run` 给用户看，确认后才 `agent-reach uninstall`。
+
+更新失败、浏览器起不来或要卸载时，读 [维护说明](references/maintenance.md)。
 
 ## 有新版本时
 
-结果里出现 `meta.update` 就说明有新版本。本机是私有下游，先读 [下游说明](references/downstream.md) 再回应。每次对话只提一次，用用户的语言、大白话：
+结果里出现 `meta.update` 表示公开上游出了新版；本机装的是私有下游，上游合进私有 `local` 分支后才装得到。每次对话只提一次，用大白话告诉用户上游的新版本号（`meta.update.latest`）和 1 到 3 个改动要点（`meta.update.notes`），问要不要安排同步，做法见 [下游说明](references/downstream.md)。
 
-1. 告诉用户有新版本（`meta.update.latest`）。
-2. 从 `meta.update.notes` 挑 1 到 3 个要点说清改了什么。
-3. 问要不要更新；用户同意后才跑 `agent-reach update`。
+`local` 已同步且用户同意后才跑 `agent-reach update`；还没同步时它只会重装私有分支。
 
 ## 红线
 

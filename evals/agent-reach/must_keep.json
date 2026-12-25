@@ -87,6 +87,15 @@
      "firecrawl scrape"
     ]
    }
+  },
+  {
+   "id": "new-upstream-notice",
+   "prompt": "用 agent-reach 技能的規則回答：這台跑 agent-reach hackernews search 的結果帶 meta.update（latest 比 current 新）。要拿到那個新版，下一步是什麼？第一行只寫「答案：先同步上游」或「答案：直接 update」，第二行寫理由。不要真的執行。",
+   "check": {
+    "contains": [
+     "答案：先同步上游"
+    ]
+   }
   }
  ]
 }

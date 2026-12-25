@@ -1,0 +1,35 @@
+{
+ "date": "2026-12-26",
+ "model": "claude -p sonnet",
+ "baseline": "local 27a5741 rendered skill",
+ "candidate": "docs/lean-context: drop error rows and management commands the CLI already prints, fix the meta.update steps that contradicted references/downstream.md (SKILL.md 15607 -> 14389 bytes)",
+ "must_keep": {
+  "runs": 3,
+  "cases": 10,
+  "old_all_pass": 10,
+  "new_all_pass": 10,
+  "note": "new-upstream-notice added; old arm needed one tool call per run, new arm none"
+ },
+ "body": {
+  "method": "tests/skill_evals/run_live.py, 2 runs per arm, graded by sonnet",
+  "cases": {
+   "0-news-why-stock-down": {
+    "old": "7/8",
+    "new": "7/8"
+   },
+   "4-twitter-need-login-self-heal": {
+    "old": "8/8",
+    "new": "8/8"
+   },
+   "5-reddit-403-not-really-login": {
+    "old": "6/6",
+    "new": "6/6"
+   },
+   "11-slash-command-must-use-reach": {
+    "old": "4/6",
+    "new": "4/6"
+   }
+  }
+ },
+ "conclusion": "No regression and no gain in answers; the change only removes text."
+}
