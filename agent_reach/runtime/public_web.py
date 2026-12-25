@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from urllib.parse import urlsplit
 
 from agent_reach.channels.base import Action, Channel
@@ -51,7 +52,7 @@ def attempt(channel: Channel, action: Action, params: dict, *, timeout: float) -
         return None
     from agent_reach.channels.web import WebChannel
 
-    from .dispatch import run_action
+    from .dispatch import backend_pause, run_action
 
     if action.name in {"search", "jobs"}:
         query = " ".join(str(params[k]) for k in ("query", "location", "city") if params.get(k))
@@ -64,12 +65,22 @@ def attempt(channel: Channel, action: Action, params: dict, *, timeout: float) -
     else:
         return None
 
+    def usable(out: dict) -> list:
+        items = [item for item in out["items"] if _in_scope(str(item.get("url") or ""), action.public_web)]
+        return [item for item in items if _readable(item)] if web_action == "read" else items
+
+    started = time.monotonic()
     out = run_action(WebChannel(), web_action, web_params, timeout=timeout)
+    left = timeout - (time.monotonic() - started)
+    if web_action == "search" and out["ok"] and out["backend"] == "exa" and not usable(out) \
+            and left > 0 and not backend_pause(WebChannel(), "search", "keenable"):
+        # Exa treats site: as a wish and may answer only with other sites; Keenable honours it.
+        tried = [*out["meta"]["attempts"], {"backend": "content-check", "result": "INSUFFICIENT_CONTENT"}]
+        out = run_action(WebChannel(), web_action, web_params, timeout=left, only_backend="keenable")
+        out["meta"]["attempts"] = tried + out["meta"]["attempts"]
     out["channel"], out["action"] = channel.name, action.name
     if out["ok"]:
-        items = [item for item in out["items"] if _in_scope(str(item.get("url") or ""), action.public_web)]
-        if web_action == "read":
-            items = [item for item in items if _readable(item)]
+        items = usable(out)
         if not items:
             out.update(ok=False, backend=None, items=[], error={"code": UPSTREAM_BROKEN,
                        "message": "Public web returned no usable content in the requested scope",

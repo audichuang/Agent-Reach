@@ -4,8 +4,8 @@
 import re
 from urllib.parse import urlsplit
 
-from agent_reach.backends.opencli import opencli_call, opencli_items
-from agent_reach.runtime.result import UPSTREAM_BROKEN, ReachError
+from agent_reach.backends.opencli import NO_RESULTS_HINT, opencli_call, opencli_items
+from agent_reach.runtime.result import NOT_FOUND, UPSTREAM_BROKEN, ReachError
 from agent_reach.utils.url import host_matches
 
 from .base import Action, Channel, Param
@@ -93,8 +93,20 @@ class TwitterChannel(Channel):
     # ── unified entry backends ──
 
     def _opencli_search(self, *, query: str, limit: int, timeout: float) -> list:
-        return _x(["search", query, "--limit", str(limit)], timeout)[:limit]
-
+        # Without --coverage OpenCLI throws away the posts it already has when X adds one entry it cannot parse.
+        out = opencli_call("twitter", ["search", query, "--limit", str(limit), "--coverage"],
+                           timeout=timeout, login_hint=_TWITTER_LOGIN_HINT)
+        data = out.get("data") if isinstance(out, dict) else None
+        if not isinstance(data, dict) or not isinstance(data.get("posts"), list):
+            raise ReachError(UPSTREAM_BROKEN, "OpenCLI returned an unrecognized X search result")
+        items = opencli_items(data["posts"])
+        if not items:
+            raise ReachError(NOT_FOUND, "nothing found", hint=NO_RESULTS_HINT)
+        receipt = data.get("receipt") or {}
+        if receipt.get("stop_reason") in ("upstream_error", "upstream_partial"):
+            for item in items:
+                item["raw"]["search_incomplete"] = receipt["stop_reason"]
+        return items[:limit]
 
     def _opencli_profile(self, *, username: str, timeout: float) -> list:
         return _x(["profile", username.lstrip("@")], timeout)[:1]

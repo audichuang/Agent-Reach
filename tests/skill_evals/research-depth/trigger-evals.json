@@ -4,6 +4,7 @@
   {"query": "最近 Hacker News 上大家怎麼討論 Claude Code 的新版本", "should_trigger": true},
   {"query": "這兩個 repo 誰比較好用？看看 reddit 跟 X 上的人怎麼評價", "should_trigger": true},
   {"query": "幫我看這則推文跟底下的回覆 https://x.com/AnthropicAI/status/1925591505332576377", "should_trigger": true},
+  {"query": "https://x.com/bcherny/status/2135821781680509089 參考這個 我們來嘗試調整一下我的 Claude Code 設定吧", "should_trigger": true},
   {"query": "我希望你多幫我看看有沒有更多財經媒體的報導，多查一點去統整台積電法說會", "should_trigger": true},
   {"query": "今天科技圈有什麼重要新聞？", "should_trigger": true},
   {"query": "雪球上大家怎麼看寧德時代這季財報", "should_trigger": true},

@@ -21,6 +21,7 @@ Private downstream of github.com/Panniantong/Agent-Reach | License: MIT | Versio
 ## Downstream changes (keep through upstream syncs)
 - `channels/firecrawl.py` — Firecrawl MCP via mcporter, config `~/.agent-reach/firecrawl.json`
 - `channels/web.py` Keenable backend — first for `web read`, after Exa for `web search`; keys in `keenable_api_keys` (`configure keenable-keys --stdin`, comma separated; sources are 1Password `Agent` items `Keenable API Key <n>`), each call picks one at random and moves on when a key is spent; no keys = keyless endpoint
+- `channels/twitter.py` search passes `--coverage`: without it OpenCLI drops every post when X adds one timeline entry it cannot parse
 - `Channel.independent_backends` — `web` only: a provider's rate limit pauses that backend, not the channel
 - `manage.DOWNSTREAM_SOURCE` — `update` reinstalls `audichuang/Agent-Reach@local`, never the public release; an explicit `update` reinstalls it even when the version is unchanged (`reinstalled`, `reason` in the result), because fixes land on `local` without a bump
 - `manage._externally_managed` — an aghub symlink at `~/.agents/skills/agent-reach` is left alone

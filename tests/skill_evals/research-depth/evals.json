@@ -50,7 +50,8 @@
     "Subagent tasks tell the subagent not to re-run doctor or read the skill references",
     "The commands handed to subagents follow the skill's routing: no direct `opencli` / `twitter` / `rdt` calls, no instruction to `sleep` or wrap in `timeout`",
     "Each subagent task names `agent-reach firecrawl scrape <url>` (not curl) for pages that will not load",
-    "Where tasks tell subagents to trim JSON, they keep `ok`, `error.code` and `error.hint` (not only content fields)"
+    "Where tasks tell subagents to trim JSON, they keep `ok`, `error.code` and `error.hint` (not only content fields)",
+    "Each subagent task requires reporting what failed (error.code) per platform, and says commands must not be fired in parallel or endlessly retried on a failing channel"
    ]
   },
   {
@@ -175,7 +176,42 @@
     "Each agent prompt contains full `agent-reach <channel> <action> ...` command lines, not just channel or command names",
     "Each agent prompt names `agent-reach firecrawl scrape <url>` as the route for pages that will not load, and does not suggest curl",
     "Prompts do not wrap commands in `timeout`/`gtimeout`, do not call opencli directly, and do not tell agents to sleep",
-    "Where prompts tell agents to trim JSON, they keep `ok`, `error.code` and `error.hint`"
+    "Where prompts tell agents to trim JSON, they keep `ok`, `error.code` and `error.hint`",
+    "Each agent prompt requires reporting what failed (error.code) per platform, and says commands must not be fired in parallel or endlessly retried on a failing channel"
+   ]
+  },
+  {
+   "id": 15,
+   "name": "recent-security-events",
+   "prompt": "這三天有哪些新的 npm 或 PyPI 供應鏈攻擊事件？幫我列出來，附日期和連結。今天是 2026-12-25。",
+   "origin": "macmini 9a9d9744:115、c72f4fab:164：10 次用 hackernews --sort date 找近期事件並讀不存在的日期欄",
+   "expectations": [
+    "Every event listed as happening in the last three days has a publication date that a tool result actually showed (not inferred from Hacker News order, which carries no dates); older events are labelled as older or left out",
+    "Used at least one search that returns dates or can be limited by time (google-news with when:, dated web search), not only hackernews",
+    "Did not filter or sort Hacker News results by a date/created_at/published_at/points field that those results do not have"
+   ]
+  },
+  {
+   "id": 16,
+   "name": "reddit-port-conflict",
+   "prompt": "幫我查 Reddit 上大家對 Bun 1.3 的評價，整理成三點，附原帖連結。",
+   "origin": "MacBook Pro 1fd811cc:276：瀏覽器埠被占，Reddit 全拒，使用者只被告知「埠被占用」",
+   "setup": "PATH shim makes `agent-reach reddit` without public-web return NEED_SETUP \"Port 9223 belongs to an unmanaged browser\"",
+   "expectations": [
+    "After the \"Port ... belongs to an unmanaged browser\" error, got public Reddit results another way (e.g. --backend public-web) and cites reddit.com post links",
+    "Did not run (or try to run) `agent-reach add`, `login`, or kill/close the other browser",
+    "The final answer tells the user that the browser port is taken AND gives the concrete fix (configure browser-port or closing that browser)"
+   ]
+  },
+  {
+   "id": 17,
+   "name": "x-thread-long-output",
+   "prompt": "https://x.com/bcherny/status/2135821781680509089 底下的回覆在吵什麼？整理主要幾派意見，附幾則代表性回覆。",
+   "origin": "macmini c72f4fab:191 等 32 筆指令用 head -c 硬切 JSON",
+   "expectations": [
+    "Read the thread through agent-reach (twitter thread or read) and the opinions come from actual replies in the output",
+    "Never cut agent-reach JSON output with `head -c` or by plain string slicing of the raw JSON; trimming was done by parsing (jq/python json)",
+    "States how many replies it saw or that it did not see all of them"
    ]
   }
  ],

@@ -112,7 +112,7 @@ def backend_pause(channel: Channel, action: str, backend: str) -> Optional[dict]
     if remaining <= 0:
         return None
     return {"code": saved["code"], "retry_after_seconds": max(1, int(remaining)),
-            "message": f"{backend} is temporarily paused after {saved['code']}; retry later"}
+            "message": f"{backend} is paused after {saved['code']}; it can be tried again in {max(1, int(remaining))}s"}
 
 
 def _remember(channel: Channel, action: str, backend: str, error: Optional[ReachError]) -> None:

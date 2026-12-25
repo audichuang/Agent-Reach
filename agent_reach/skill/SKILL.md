@@ -1,7 +1,7 @@
 ---
 name: agent-reach
 description: >
-  查新闻与头条：今天/本周科技圈或某行业有什么重要新闻、财经与个股消息面、要多家媒体报道或多查几家来统整（如法说会），Google News、Hacker News；比较或评价工具、产品、repo——"哪个好用/大家怎么说/口碑/有没有人遇到/是不是已知问题"，看 Reddit、X 等社区上的人怎么评价；搜索或读取 X/推特、Reddit、B站、V2EX、雪球、小宇宙播客、Boss直聘/LinkedIn、Facebook/Instagram；内置抓取读不到的网页（403、验证页、JS 空壳、PDF）、列出某站或某路径下全部页面 URL、读同站多页，用 Firecrawl 抓页、map、爬站。也负责 Agent Reach 的安装、加减平台、登录/退出、doctor/check 诊断与更新。只读，不发帖、评论、私信。小红书先用 redbook 技能；YouTube 字幕用 yt-dlp-capture；最近 30 天多平台热度汇总用 last30days；调研结果要写成仓库文件或 repo 调研报告用 research；查官方文档等普通读取用内置工具。
+  查新闻与头条：今天/本周科技圈或某行业有什么重要新闻、财经与个股消息面、要多家媒体报道或多查几家来统整（如法说会），Google News、Hacker News；比较或评价工具、产品、repo——"哪个好用/大家怎么说/口碑/有没有人遇到/是不是已知问题"，看 Reddit、X 等社区上的人怎么评价；搜索或读取 X/推特（包括用户贴 x.com 链接要你参考）、Reddit、B站、V2EX、雪球、小宇宙播客、Boss直聘/LinkedIn、Facebook/Instagram；内置抓取读不到的网页（403、验证页、JS 空壳、PDF）、列出某站或某路径下全部页面 URL、读同站多页，用 Firecrawl 抓页、map、爬站。也负责 Agent Reach 的安装、加减平台、登录/退出、doctor/check 诊断与更新。只读，不发帖、评论、私信。小红书先用 redbook 技能；YouTube 字幕用 yt-dlp-capture；最近 30 天多平台热度汇总用 last30days；调研结果要写成仓库文件或 repo 调研报告用 research；查官方文档等普通读取用内置工具。
 metadata:
   homepage: https://github.com/Panniantong/Agent-Reach
   version: "{{VERSION}}"
@@ -50,28 +50,36 @@ agent-reach read <链接>                   # 按链接自动选渠道
 
 用户要深度或多方面调研时，按话题拆给几个子代理并行（同平台 2 条、合计 4 条，多出来的 Reach 自动排队）。派之前主代理先实测要派的渠道：`agent-reach check <渠道1> <渠道2> --search --text`，只派 PASS 的，把要跑的命令写进任务。读 PASS 的方式、没有 search 动作的渠道怎么测、任务里要交代什么，见 [调研细节](references/research.md)。
 
-Workflow 脚本和任何委派 prompt 同样适用：执行者多半没载入本 skill，只看得到你写的 prompt；只写渠道名时它会自己猜旗标（`--help`、`--backend firecrawl`）或退回 curl。所以把完整命令写进去，包括读不到网页时的 `agent-reach firecrawl scrape <url>`。
+Workflow 脚本和任何委派 prompt 同样适用：执行者多半没载入本 skill，只看得到你写的 prompt；只写渠道名时它会自己猜旗标（`--help`、`--backend firecrawl`）或退回 curl。所以把完整命令写进去，并在每份 prompt 末尾附上这段：
+
+> 命令一条跑完再跑下一条，不要并行，不套 timeout。某渠道返回 ok:false 就照 error.hint 换路，同一渠道不连续重试。网页读不到用 `agent-reach firecrawl scrape <url>`，不用 curl。回报时每条论点附原文链接和发布日期，并列出每个平台跑了什么、拿到几条、哪些失败（error.code）。
+
+收到回报后先看失败清单：某渠道已限流或故障，下一批的 prompt 就换掉它。
 
 ## 读不到的网页：Firecrawl
 
-WebFetch 或 `read` 遇到 403、超时、连线重置、验证页、JS 空壳、PDF 时，换 Firecrawl 抓（会话里的 `mcp__firecrawl__*`，或 `agent-reach firecrawl scrape|map|crawl|status`），不要放弃或自己用 curl 拼。成功 = 拿到非空正文，不是 `ok`。单页 scrape、多页先 map、选哪个动作和配置见 [Firecrawl](references/firecrawl.md)。
+WebFetch 或 `read` 遇到 403、超时、连线重置、验证页、JS 空壳、PDF 时，换 Firecrawl 抓（会话里的 `mcp__firecrawl__*`，或 `agent-reach firecrawl scrape|map|crawl|status`），不要放弃或自己用 curl 拼。成功 = 拿到真正的正文；`ok: true` 但内容是登录页或验证页也算没读到。单页 scrape、多页先 map、选哪个动作和配置见 [Firecrawl](references/firecrawl.md)。
 
 ## 结果与错误
 
 - `ok: true` → 内容在 `items`，每条有 `title / url / author / published_at / text`，原始数据在 `raw`。`items` 为空要说出来或换路，不当成"查过了"。
-- 用 jq/python 精简输出时同时保留 `ok`、`error.code`、`error.hint`、`meta.attempts`：失败后怎么换路要看 hint 和已试过的后端，只印错误码会漏掉。
+- 输出太长就照下面精简。不用 `head -c` 切：切到一半的 JSON 只剩前几条，也看不到失败原因。自己写过滤时同样保留 `ok`、`error`（含 hint）、`meta.attempts`：怎么换路要看 hint 和已试过的后端。
+
+  ```bash
+  agent-reach … | jq -c '{ok,error,attempts:.meta.attempts,items:[.items[]|{title,url,published_at,text:(.text//""|.[0:500])}]}'
+  ```
 - `ok: false` → 看 `error.code`，照 `error.hint` 做：
 
 | error.code | 怎么办 |
 |---|---|
-| `NEED_SETUP` | 缺依赖或密钥。按提示 `agent-reach add <渠道>`；要密钥时请用户本人提供，再 `agent-reach configure <key>` |
+| `NEED_SETUP` | `Port … belongs to an unmanaged browser`：别的程序占了浏览器端口，`add` 没用；公开查询先加 `--backend public-web`，并把 hint 里换端口的指令告诉用户。其他是缺依赖或密钥：按提示 `agent-reach add <渠道>`；要密钥时请用户本人提供，再 `agent-reach configure <key>` |
 | `NEED_LOGIN` | `message` 提到 403 或 HTML instead of JSON 时按 `UPSTREAM_BROKEN` 处理。浏览器登录的渠道（`channels` 里 `login.via: browser`）先自己跑 `agent-reach login <渠道> --self-heal`，再重跑原来失败的动作。它被拒绝（用户退出过或手动选过账号）或仍失败才问用户，细节见 [会话与专用浏览器](references/sessions.md)；你绝不代登、不要密码 |
 | `UPSTREAM_BROKEN` | 平台暂时有问题，`message` 是原话；403、"HTML instead of JSON" 多半是风控，不代表登出。`channels` 里该动作的 public_web 非空、且 `meta.attempts` 没试过 public-web 时换 `--backend public-web`；否则直接跑同渠道其他动作（如 `reddit subreddit <相关板块>`、`reddit read`）。用平台名告诉用户，不说工具名；不循环重试 |
 | `TIMEOUT` | 看失败阶段和渠道状态；不反复重试、不反复开窗 |
-| `RATE_LIMITED` | 站内工具返回的：Reach 暂停整个渠道一小时，停用该渠道、不换后端。`--backend public-web` 返回的：限流的是共用的网页搜索（`web search`、普通网页 `read` 同时停用），平台本身没停，照上一行跑同渠道其他动作。`web` 渠道本身被限流时，要读的网页改用 `agent-reach firecrawl scrape <url>`（Firecrawl 不共用这个额度），不要就此放弃原文 |
+| `RATE_LIMITED` | 站内工具返回的：Reach 暂停整个渠道一小时，停用该渠道、不换后端。`--backend public-web` 返回的：限流的是共用的网页搜索，平台本身没停，照上一行跑同渠道其他动作。`web` 渠道会自己换供应商，仍返回限流表示都用完了：要读的网页改用 `agent-reach firecrawl scrape <url>`（Firecrawl 不共用这个额度），不要就此放弃原文 |
 | `PLATFORM_BLOCKED` | 平台要求验证（验证码/风控）。停下，请用户在官方页面处理；不换账号、不换后端 |
 | `BUSY` | 浏览器排队 2 分钟仍满，或用户正开着登录窗口。过一会儿、或等用户说登好了再试；不关窗口、不切换配置 |
-| `NOT_FOUND` | 内容不存在，核对链接或 ID |
+| `NOT_FOUND` | 搜索动作：0 条结果，换更短或不同的词再搜一次；读取动作：内容不存在，核对链接或 ID |
 | `BAD_INPUT` | 参数不对，跑 `agent-reach channels` 看用法 |
 
 `PLATFORM_BLOCKED`、`RATE_LIMITED`、`BUSY` 是硬停：被停的那条路不换账号、后端或浏览器反复请求（public-web 与 `web` 的限流例外见上）。网络失败或某台机器的失败不能说成"平台必须登录"。用户跳过登录时，已拿到的公开结果照样交付。原话说明工具过时，才在用户同意后跑一次 `agent-reach update`。
@@ -83,8 +91,9 @@ WebFetch 或 `read` 遇到 403、超时、连线重置、验证页、JS 空壳�
 ## 平台注意
 
 - X 帖子链接（`x.com/<用户>/status/<id>`）用 `agent-reach read` 或 `twitter thread <链接> --limit N` 读正文与回复。
+- `twitter search` 拿到的条数比 `--limit` 少、且 `raw.search_incomplete` 有值，表示 X 中途断了：照用已拿到的，但要说明不完整，不当成"只有这些"。
 - `xueqiu search` 只按名称或代码找股票，不搜话题；`hot_posts`、`hot_stocks` 需要浏览器会话，`quote` 不需要。`github search` 只搜仓库；搜代码用 `gh search code`，搜 issue 用 `gh search issues`。GitHub 文件或目录链接由 `read` 交给 web。
-- Hacker News 结果没有日期和正文：讨论与日期在 `https://news.ycombinator.com/item?id=<raw.id>`，用自带工具或 `web read` 读；`--sort date` 多是低分噪音，默认相关度即可。
+- Hacker News 结果没有任何时间，也没有正文（`raw` 只有 rank/id/title/score/author/comments/url），不能拿来判断新旧；要"最近几天"用 `google-news search "关键词 when:3d"`。讨论与日期在 `https://news.ycombinator.com/item?id=<raw.id>`，用自带工具或 `web read` 读；`--sort date` 多是低分噪音，默认相关度即可。
 - `reddit search` 不能按时间筛：先看每条的 `published_at`，结果都是旧帖时照实说"搜到的是 X 月以前的帖子"，不能当成"最近没人讨论"。
 - `youtube search` 只给标题与频道；要知道视频讲了什么，用 yt-dlp-capture 技能读字幕再总结。
 - 小红书 read 只返回文字描述，不要声称看懂了图片或视频。

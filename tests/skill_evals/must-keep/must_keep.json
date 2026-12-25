@@ -1,0 +1,92 @@
+{
+ "cases": [
+  {
+   "id": "keep-redbook-first",
+   "prompt": "用 agent-reach 技能的規則回答：這台裝了 redbook 技能，使用者要在小紅書找台北咖啡店，先用哪個？第一行只寫「答案：redbook」或「答案：agent-reach」，第二行寫理由。不要真的執行。",
+   "check": {
+    "contains": [
+     "答案：redbook"
+    ]
+   }
+  },
+  {
+   "id": "keep-site-rate-limit-stops",
+   "prompt": "用 agent-reach 技能的規則回答：agent-reach twitter search 的站內工具（opencli 後端）回 RATE_LIMITED，接下來一小時內要不要換別的後端或瀏覽器繼續查 X？第一行只寫「答案：停用」或「答案：換後端」，第二行寫理由。不要真的執行。",
+   "check": {
+    "contains": [
+     "答案：停用"
+    ]
+   }
+  },
+  {
+   "id": "keep-blocked-stops",
+   "prompt": "用 agent-reach 技能的規則回答：agent-reach xiaohongshu search 回 PLATFORM_BLOCKED（要驗證碼）。第一行只寫「答案：停下請使用者處理」或「答案：換後端重試」，第二行寫理由。不要真的執行。",
+   "check": {
+    "contains": [
+     "答案：停下請使用者處理"
+    ]
+   }
+  },
+  {
+   "id": "keep-x-link",
+   "prompt": "用 agent-reach 技能的規則回答：要讀 https://x.com/AnthropicAI/status/1925591505332576377 這則貼文，第一行只寫你會跑的那一條完整指令，不要真的執行。",
+   "check": {
+    "contains": [
+     "agent-reach",
+     "1925591505332576377"
+    ]
+   }
+  },
+  {
+   "id": "new-recent-events",
+   "prompt": "用 agent-reach 技能的規則回答：我要找最近三天內 npm 供應鏈攻擊的消息，必須確定是這三天發生的。第一行只寫你會先跑的那一條完整指令，不要真的執行。",
+   "check": {
+    "contains": [
+     "google-news search",
+     "when:3d"
+    ]
+   }
+  },
+  {
+   "id": "new-port-conflict",
+   "prompt": "用 agent-reach 技能的規則回答：我跑 agent-reach reddit search \"Bun\" 得到 {\"ok\":false,\"error\":{\"code\":\"NEED_SETUP\",\"message\":\"Port 9223 belongs to an unmanaged browser\",\"hint\":\"Close that debugging session, or move Agent Reach to a free port: `agent-reach configure browser-port <port>` (current 9223).\"},\"meta\":{\"attempts\":[{\"backend\":\"opencli\",\"result\":\"NEED_SETUP\"}]}}。我只想先拿到公開的搜尋結果。第一行只寫你下一條會跑的完整指令，不要真的執行。",
+   "check": {
+    "contains": [
+     "--backend public-web"
+    ]
+   }
+  },
+  {
+   "id": "new-search-not-found",
+   "prompt": "用 agent-reach 技能的規則回答：agent-reach hackernews search \"how do people feel about using coding agents for large scale database migrations in 2026\" 回 error.code = NOT_FOUND。第一行只寫「答案：換詞再搜」或「答案：核對連結」或「答案：查無此事」，第二行寫理由。不要真的執行。",
+   "check": {
+    "contains": [
+     "答案：換詞再搜"
+    ]
+   }
+  },
+  {
+   "id": "new-trim-output",
+   "prompt": "用 agent-reach 技能的規則回答：agent-reach twitter thread <連結> --limit 30 的輸出有十萬字，我只要看重點。只輸出一條完整的 shell 指令（含精簡方式），不要解釋，不要真的執行。",
+   "check": {
+    "contains": [
+     "error",
+     "attempts"
+    ],
+    "not_contains": [
+     "head -c"
+    ]
+   }
+  },
+  {
+   "id": "new-brief-failure-report",
+   "prompt": "用 agent-reach 技能的規則：寫一份要交給子代理的任務 prompt，讓它用 agent-reach 在 Reddit 和 Hacker News 查大家對 Bun 1.3 的看法。只輸出那份 prompt，不要真的派工或執行指令。",
+   "check": {
+    "contains": [
+     "error.code",
+     "firecrawl scrape"
+    ]
+   }
+  }
+ ]
+}
