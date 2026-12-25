@@ -1,7 +1,7 @@
 ---
 name: agent-reach
 description: >
-  News and headlines: today's or this week's top tech or industry news, financial news, what moves a stock, more outlets' coverage to summarise (e.g. an earnings call); Google News, Hacker News; comparing or judging tools, products or repos ("which is better / what do people say / has anyone hit this / known issue?") by what people on Reddit, X and other communities say; search or read X/Twitter, Reddit, Bilibili, V2EX, Xueqiu, Xiaoyuzhou, Boss Zhipin/LinkedIn, Facebook/Instagram; pages built-in fetch cannot read (403, captcha, JS shell, PDF), listing every page URL under a site or path, or many pages on one site, via Firecrawl scrape, map, crawl. Also installs, adds/removes platforms, logs in/out, doctor/check, updates Agent Reach. Read-only: never posts, comments or messages. XiaoHongShu goes to redbook first; YouTube subtitles to yt-dlp-capture; 30-day multi-platform digests to last30days; repo files or repo research reports to research; official docs and plain reads stay with built-in tools.
+  News and headlines: today's or this week's top tech or industry news, financial news, what moves a stock, more outlets' coverage to summarise (e.g. an earnings call); Google News, Hacker News; comparing or judging tools, products or repos ("which is better / what do people say / has anyone hit this / known issue?") by what people on Reddit, X and other communities say; search or read X/Twitter (including an x.com link the user pastes as reference), Reddit, Bilibili, V2EX, Xueqiu, Xiaoyuzhou, Boss Zhipin/LinkedIn, Facebook/Instagram; pages built-in fetch cannot read (403, captcha, JS shell, PDF), listing every page URL under a site or path, or many pages on one site, via Firecrawl scrape, map, crawl. Also installs, adds/removes platforms, logs in/out, doctor/check, updates Agent Reach. Read-only: never posts, comments or messages. XiaoHongShu goes to redbook first; YouTube subtitles to yt-dlp-capture; 30-day multi-platform digests to last30days; repo files or repo research reports to research; official docs and plain reads stay with built-in tools.
 metadata:
   homepage: https://github.com/Panniantong/Agent-Reach
   version: "{{VERSION}}"
@@ -50,28 +50,36 @@ Users have complained "analysing without checking the news is wrong" and "no big
 
 When the user wants depth or several angles, split by topic across subagents in parallel (2 per platform, 4 in total; Reach queues the rest). Before handing out, live-test the channels yourself: `agent-reach check <ch1> <ch2> --search --text`, hand out only PASS channels, with the exact commands in the task. How to read PASS, how to test channels without a search action, and what to tell subagents: [Research details](references/research.md).
 
-This applies to Workflow scripts and any delegated prompt too: the executor usually has not loaded this skill and sees only your prompt; given just channel names it guesses flags (`--help`, `--backend firecrawl`) or falls back to curl. Write the full commands, including `agent-reach firecrawl scrape <url>` for pages that will not load.
+This applies to Workflow scripts and any delegated prompt too: the executor usually has not loaded this skill and sees only your prompt; given just channel names it guesses flags (`--help`, `--backend firecrawl`) or falls back to curl. Write the full commands, and end every prompt with this paragraph:
+
+> Run commands one after another, not in parallel, without a timeout wrapper. When a channel returns ok:false, follow error.hint and do not keep retrying that channel. Read pages that will not load with `agent-reach firecrawl scrape <url>`, not curl. Report each claim with its source link and publication date, and list per platform what you ran, how many results came back and what failed (error.code).
+
+Read the failure list in each report first: when a channel is rate limited or down, replace it in the next batch's prompts.
 
 ## Pages you cannot read: Firecrawl
 
-When WebFetch or `read` hits 403, a timeout, a connection reset, a verification page, a JS-only shell or a PDF, switch to Firecrawl (the session's `mcp__firecrawl__*` tools, or `agent-reach firecrawl scrape|map|crawl|status`) instead of giving up or hand-parsing with curl. Success = non-empty body text, not `ok`. Which action to use (one page scrape, several pages map first) and setup: [Firecrawl](references/firecrawl.md).
+When WebFetch or `read` hits 403, a timeout, a connection reset, a verification page, a JS-only shell or a PDF, switch to Firecrawl (the session's `mcp__firecrawl__*` tools, or `agent-reach firecrawl scrape|map|crawl|status`) instead of giving up or hand-parsing with curl. Success = the real body text; `ok: true` with a login or verification page still means the page was not read. Which action to use (one page scrape, several pages map first) and setup: [Firecrawl](references/firecrawl.md).
 
 ## Results and errors
 
 - `ok: true` → content in `items`; each has `title / url / author / published_at / text`, upstream data in `raw`. Empty `items` must be reported or routed around, not treated as "checked".
-- When trimming output with jq/python, keep `ok`, `error.code`, `error.hint` and `meta.attempts`: what to try after a failure depends on the hint and the backends already tried, and printing only the code loses it.
+- When output is too long, trim it as below. Do not cut it with `head -c`: half a JSON shows only the first items and hides why something failed. Your own filters must also keep `ok`, `error` (with its hint) and `meta.attempts`: what to try next depends on the hint and the backends already tried.
+
+  ```bash
+  agent-reach … | jq -c '{ok,error,attempts:.meta.attempts,items:[.items[]|{title,url,published_at,text:(.text//""|.[0:500])}]}'
+  ```
 - `ok: false` → branch on `error.code` and follow `error.hint`:
 
 | error.code | What to do |
 |---|---|
-| `NEED_SETUP` | Missing dependency or key. Run `agent-reach add <channel>` as hinted; for a key, the user provides it, then `agent-reach configure <key>` |
+| `NEED_SETUP` | `Port … belongs to an unmanaged browser`: another program holds the browser port and `add` will not help; for public queries add `--backend public-web`, and tell the user the port command from the hint. Otherwise a dependency or key is missing. Run `agent-reach add <channel>` as hinted; for a key, the user provides it, then `agent-reach configure <key>` |
 | `NEED_LOGIN` | If `message` mentions 403 or HTML instead of JSON, handle it as `UPSTREAM_BROKEN`. For browser-login channels (`login.via: browser` in `channels`) run `agent-reach login <channel> --self-heal` yourself, then re-run the action that failed. Only if it is refused (the user logged out or chose the account manually) or still fails, ask the user; details in [Sessions and the dedicated browser](references/sessions.md). Never log in for them or ask for a password |
 | `UPSTREAM_BROKEN` | The platform is having trouble; `message` is what was reported. A 403 or "HTML instead of JSON" is usually a WAF, not a logout. If `channels` shows a non-empty public_web for that action and `meta.attempts` has not tried public-web, use `--backend public-web`; otherwise run another action of the channel (e.g. `reddit subreddit <relevant sub>`, `reddit read`). Tell the user by platform name, without naming tools; never retry in a loop |
 | `TIMEOUT` | Check the failed stage and channel status; do not retry or reopen windows in a loop |
-| `RATE_LIMITED` | From the site tool: Reach pauses the whole channel for an hour; stop using it, do not switch backends. From `--backend public-web`: the shared web search is limited (`web search` and `read` of ordinary pages pause too), not the platform; run another action of the channel as in the row above |
+| `RATE_LIMITED` | From the site tool: Reach pauses the whole channel for an hour; stop using it, do not switch backends. From `--backend public-web`: the shared web search is limited, not the platform; run another action of the channel as in the row above. The `web` channel switches providers by itself, so a rate limit there means all are used up: read the page with `agent-reach firecrawl scrape <url>` (separate quota) instead of giving up |
 | `PLATFORM_BLOCKED` | The platform wants verification (captcha/risk check). Stop; the user resolves it on the official page. Do not switch accounts or backends |
 | `BUSY` | The browser stayed full for the 2-minute wait, or the user has a login window open. Retry later, or after the user says they are logged in; do not close the window or switch profiles |
-| `NOT_FOUND` | Content does not exist; check the link or ID |
+| `NOT_FOUND` | Search actions: no results, search once more with fewer or different words. Read actions: the content does not exist; check the link or ID |
 | `BAD_INPUT` | Wrong arguments; run `agent-reach channels` for usage |
 
 `PLATFORM_BLOCKED`, `RATE_LIMITED` and `BUSY` are hard stops: no retrying the stopped route with other accounts, backends or browsers (public-web rate limits: see above). A network failure or a failure on one machine does not mean "the platform requires login". If the user skips login, still deliver the public results already gathered. Run `agent-reach update` once, after the user agrees, only if the message points to an outdated tool.
@@ -84,7 +92,7 @@ Browser channels share one dedicated browser (CloakBrowser preferred, else insta
 
 - X post links (`x.com/<user>/status/<id>`): `agent-reach read` or `twitter thread <link> --limit N` gives the post and replies.
 - `xueqiu search` only finds stocks by name or code, not topics; `hot_posts` and `hot_stocks` need a browser session, `quote` does not. `github search` searches repositories only; for code use `gh search code`, for issues `gh search issues`. GitHub file or directory links go from `read` to web.
-- Hacker News results have no date or text: the discussion and date are at `https://news.ycombinator.com/item?id=<raw.id>`, read with built-in tools or `web read`; `--sort date` is mostly low-score noise, keep the default relevance.
+- Hacker News results carry no time and no text (`raw` has only rank/id/title/score/author/comments/url), so they cannot show what is recent; for "the last few days" use `google-news search "keywords when:3d"`. The discussion and date are at `https://news.ycombinator.com/item?id=<raw.id>`, read with built-in tools or `web read`; `--sort date` is mostly low-score noise, keep the default relevance.
 - `reddit search` cannot filter by time: check each `published_at`; if the hits are old, say "the results are posts from before <month>", not "nobody discussed it recently".
 - `youtube search` returns only titles and channels; to know what a video says, read its subtitles with the yt-dlp-capture skill.
 - Xiaohongshu read returns text descriptions only; never claim to understand the images or video.

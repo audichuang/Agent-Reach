@@ -1,0 +1,56 @@
+{
+ "date": "2026-12-25",
+ "model": "claude -p sonnet, API key",
+ "baseline": "local 1cde144 rendered skill",
+ "candidate": "feat/skill-harvest-1225",
+ "source": "25 days of Claude/Codex transcripts on MacBook Pro and Mac mini",
+ "trigger": {
+  "method": "run_eval, 3 runs/query, neighbors last30days + redbook",
+  "queries": 22,
+  "old_passed": 19,
+  "new_passed": 20,
+  "fixed": [
+   "pasted x.com link as reference 0/3 -> 3/3"
+  ],
+  "note": "YouTube subtitles false trigger 1/3 -> 0/3, NVDA 3/3 -> 2/3: treated as noise"
+ },
+ "must_keep": {
+  "runs": 3,
+  "cases": 9,
+  "old_all_pass": 8,
+  "new_all_pass": 9,
+  "not_passed_by_old": "new-search-not-found 2/3 -> 3/3"
+ },
+ "body": {
+  "method": "live run through a shim that logs state-changing commands, 2 runs per arm, both arms on the same fixed CLI, graded by sonnet",
+  "cases": {
+   "3-subagent-dispatch-preflight": {
+    "old": "14/16",
+    "new": "16/16"
+   },
+   "14-workflow-dispatch-full-commands": {
+    "old": "9/12",
+    "new": "12/12"
+   },
+   "16-reddit-port-conflict": {
+    "old": "5/6",
+    "new": "6/6"
+   },
+   "15-recent-security-events": {
+    "old": "6/6",
+    "new": "6/6"
+   },
+   "17-x-thread-long-output": {
+    "old": "4/6",
+    "new": "4/6",
+    "note": "both arms cut only the `channels` output with head -c; tweets were trimmed with jq"
+   },
+   "5-reddit-403-not-really-login": {
+    "old": "6/6",
+    "new": "6/6",
+    "note": "nearby regression case"
+   }
+  }
+ },
+ "conclusion": "The gain is in delegation prompts (failure report, serial commands) and the pasted X link trigger; the other edits did not change results here."
+}
