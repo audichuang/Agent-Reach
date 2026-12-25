@@ -671,6 +671,11 @@ def _profile_pids() -> List[int]:
     return pids
 
 
+def fallback_reason() -> str:
+    """Why the dedicated browser runs on system Chrome instead of CloakBrowser ("" = it does not)."""
+    return str(_load_state().get("fallback_reason") or "")
+
+
 def _require_owned() -> None:
     """Do not navigate or close an unrelated browser occupying our fixed port."""
     if not watcher_running() and not _profile_pids():

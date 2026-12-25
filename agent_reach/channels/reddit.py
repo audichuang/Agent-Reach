@@ -18,7 +18,14 @@ _REDDIT_LOGIN_HINT = (
 
 
 def _reddit(args, timeout: float) -> list:
-    items = opencli_items(opencli_call("reddit", list(args), timeout=timeout, login_hint=_REDDIT_LOGIN_HINT))
+    try:
+        items = opencli_items(opencli_call("reddit", list(args), timeout=timeout, login_hint=_REDDIT_LOGIN_HINT))
+    except ReachError as exc:
+        if "blocked by network security" in exc.message and "--retry-cloak" not in (exc.hint or ""):
+            # Upstream's hint tells the agent to run opencli itself.
+            exc.hint = ("Reddit refused this network, not the login. Read a post with `agent-reach read <post link>` "
+                        "and find posts with `agent-reach reddit search`; both fall back to public web pages.")
+        raise
     if not items:
         raise ReachError(UPSTREAM_BROKEN, "OpenCLI finished but returned no items")
     return items

@@ -12,6 +12,8 @@ OPENCLI_EXTENSION_URL = (
     f"https://chromewebstore.google.com/detail/opencli/{OPENCLI_EXTENSION_ID}"
 )
 
+NO_RESULTS_HINT = "No results for these words. Retry with fewer or different words; long questions rarely match."
+
 
 def _opencli_error(text: str, login_hint: str):
     """Turn OpenCLI's YAML error block (printed even with -f json) into a ReachError.
@@ -84,10 +86,18 @@ def _run_opencli(site: str, args, *, timeout: float, env=None, login_hint: str =
 
 def opencli_call(site: str, args, *, timeout: float, login_hint: str = ""):
     """One bounded command, using an explicit existing browser binding. No retry."""
-    from agent_reach.runtime.browser_binding import environment
-
-    data = _run_opencli(site, args, timeout=timeout, env=environment(site), login_hint=login_hint)
     from agent_reach.runtime import browser
+    from agent_reach.runtime.browser_binding import environment
+    from agent_reach.runtime.result import UPSTREAM_BROKEN, ReachError
+
+    try:
+        data = _run_opencli(site, args, timeout=timeout, env=environment(site), login_hint=login_hint)
+    except ReachError as exc:
+        # X and Reddit refuse headless system Chrome; the fallback is remembered, so nobody notices it.
+        if exc.code == UPSTREAM_BROKEN and browser.fallback_reason():
+            exc.hint = ("The dedicated browser fell back to system Chrome, which sites often refuse. "
+                        "Run `agent-reach browser setup --retry-cloak` once, then repeat this command.")
+        raise
     browser.save_session()
     return data
 
@@ -104,12 +114,23 @@ def opencli_public_items(site: str, args, *, timeout: float) -> list:
     except ReachError as exc:
         # Upstream reports "no results" as error code NOT_FOUND; that is not a broken backend.
         if exc.upstream_code == "NOT_FOUND":
-            raise ReachError(NOT_FOUND, exc.message) from None
+            raise ReachError(NOT_FOUND, exc.message, hint=NO_RESULTS_HINT) from None
         raise
     items = opencli_items(data)
     if not items:
-        raise ReachError(NOT_FOUND, "nothing found")
+        raise ReachError(NOT_FOUND, "nothing found", hint=NO_RESULTS_HINT)
     return items
+
+
+def _iso_date(value):
+    """X returns `Wed Dec 23 19:36:09 +0000 2026`; every other shape is passed through."""
+    from datetime import datetime, timezone
+
+    try:
+        parsed = datetime.strptime(value or "", "%a %b %d %H:%M:%S %z %Y")
+    except ValueError:
+        return value
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def opencli_items(rows) -> list:
@@ -142,7 +163,7 @@ def opencli_items(rows) -> list:
                 published_at=(
                     unix_to_iso(r.get("created_utc"))
                     if isinstance(r.get("created_utc"), (int, float))
-                    else pick("published_at", "created_at", "time", "date")
+                    else _iso_date(pick("published_at", "created_at", "time", "date"))
                 ),
                 text=pick("content", "text", "desc", "description", "body"),
                 raw=r,

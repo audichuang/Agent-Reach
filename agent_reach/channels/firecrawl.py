@@ -145,7 +145,10 @@ class FirecrawlChannel(Channel):
     def _scrape(self, *, target: str, timeout: float) -> list:
         data = self._call("firecrawl_scrape", {"url": _http_url(target), "formats": ["markdown"]}, timeout)
         if not (data.get("markdown") or "").strip():
-            raise ReachError(UPSTREAM_BROKEN, "Firecrawl returned an empty page")
+            empty = ReachError(UPSTREAM_BROKEN, "Firecrawl returned an empty page",
+                               hint="Only this page failed; other URLs still work. Check the URL or read another source.")
+            empty.target_only = True
+            raise empty
         return [_page(data, {})]
 
     def _map(self, *, target: str, limit: int = 20, timeout: float) -> list:
