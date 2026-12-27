@@ -12,7 +12,7 @@
 
 - `meta.update` 表示公开上游出了新版，不代表本机能装到：要先把上游合进私有 `local` 分支（照仓库 `docs/downstream-maintenance.md` 的 Upstream sync）。还没同步时跑 `agent-reach update` 只会重装私有分支的最新提交，版本号不变。
 - `agent-reach update`（非 `--check`、非 editable 安装）即使版本号没变也会重装私有 `local` 分支，结果带 `reinstalled`、`reason`（`uv tool install --force git+https://github.com/audichuang/Agent-Reach.git@local`），不会装公开上游。私有 GitHub 认证失败就照实报告，不改用公开上游绕过。
-- skill 由 aghub 从仓库 `.aghub/agent-reach/` 同步，不是 `agent-reach setup` 写入的；`~/.agents/skills/agent-reach` 是 aghub 的链接，Reach 不会覆盖它。更新 CLI 之后同步 skill：`aghub-cli -g source sync audichuang/Agent-Reach --skill agent-reach --update --yes`。
+- skill 由 aghub 从仓库 `.aghub/agent-reach/` 同步，不是 `agent-reach setup` 写入的；`~/.agents/skills/agent-reach` 是 aghub 的链接，Reach 不会覆盖它。更新 CLI 之后同步 skill：`agentbutler -g source sync audichuang/Agent-Reach --skill agent-reach --update --yes`。
 - CLI 包与 skill 是两份安装，版本号相同不代表来源相同；更新后两边都要核对。
 
 ## 跨机器
