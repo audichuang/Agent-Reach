@@ -23,7 +23,7 @@ Fast-forward `main` to `upstream/main`, then merge `main` into a branch off `loc
 
 On ubuntu, macmini and MacBook Pro (each has its own install):
 
-1. `agent-reach update`, then `aghub-cli -g source sync audichuang/Agent-Reach --skill agent-reach --update --yes`
+1. `agent-reach update`, then `agentbutler -g source sync audichuang/Agent-Reach --skill agent-reach --update --yes`
 2. `agent-reach twitter search` and `reddit search` work. ubuntu has no X login, so NEED_LOGIN there is expected
 3. `agent-reach browser status` says `backend: cloakbrowser`. A failed CloakBrowser download leaves the host on system Chrome, which X and Reddit refuse while `web read` keeps working; fix with `agent-reach browser setup --retry-cloak`
 
