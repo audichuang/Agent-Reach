@@ -59,6 +59,8 @@ CDP_PORT = configured_port()
 CDP_URL = f"http://127.0.0.1:{CDP_PORT}"
 _CONTEXT_RE = re.compile(r"^\s*(\S+)\s+[—-]\s+connected\b", re.M)
 
+#: Chromium feature that clones the app into /var/folders/.../X/*.code_sign_clone on each macOS launch; not always removed.
+MACOS_CLONE_FEATURE = "MacAppCodeSignClone"
 #: Close the browser after this many seconds without Agent Reach use.
 IDLE_LIMIT = 600.0
 #: Longest wait for a cold start (measured ~42 s to OpenCLI connect on a Mac).
@@ -383,6 +385,8 @@ def chrome_argv(exe: str, url: str, *, pipe: bool, headless: bool = True) -> Lis
         "--no-first-run",
         "--no-default-browser-check",
     ]
+    if sys.platform == "darwin":
+        argv += [f"--disable-features={MACOS_CLONE_FEATURE}"]
     if headless:
         argv += ["--headless=new"]
     if pipe:

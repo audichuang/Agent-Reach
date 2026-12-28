@@ -14,10 +14,12 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import re
 import subprocess
 import sys
 import time
-from typing import Optional
+from pathlib import Path
+from typing import List, Optional
 from urllib.parse import unquote, urlsplit
 
 from . import bridge, browser
@@ -71,6 +73,27 @@ def _load_extension(conn) -> None:
         print(f"Extensions.loadUnpacked failed: {reply.get('error')}", file=sys.stderr, flush=True)
 
 
+def _no_clone_args() -> List[str]:
+    """macOS: stop Chromium creating a code_sign_clone on each launch, keeping Playwright's disabled features.
+
+    Chromium obeys only the last --disable-features and Playwright puts its own before ours, so ours repeats that list.
+    """
+    if sys.platform != "darwin":
+        return []
+    try:
+        import playwright
+
+        bundle = Path(playwright.__file__).parent / "driver/package/lib/coreBundle.js"
+        found = re.search(r"\bdisabledFeatures = \[(.*?)\n\s*\]", bundle.read_text("utf-8"), re.S)
+    except (ImportError, OSError):
+        found = None
+    features = re.findall(r'"(\w+)"', re.sub(r"//.*", "", found[1])) if found else []
+    if not features:  # a leaked clone is better than silently dropping Playwright's list
+        print("Playwright's disabled features not found; macOS code_sign_clone left on", file=sys.stderr, flush=True)
+        return []
+    return ["--disable-features=" + ",".join([*features, browser.MACOS_CLONE_FEATURE])]
+
+
 def _launch_cloak(url: str, *, headless: bool = True):
     """Use the SDK's public launcher; one persistent profile, no site rules."""
     from cloakbrowser import launch_persistent_context
@@ -88,7 +111,8 @@ def _launch_cloak(url: str, *, headless: bool = True):
 
     ctx = launch_persistent_context(
         str(browser.profile_dir()), headless=headless, locale="zh-CN",
-        args=["--remote-debugging-address=127.0.0.1", f"--remote-debugging-port={browser.CDP_PORT}"],
+        args=["--remote-debugging-address=127.0.0.1", f"--remote-debugging-port={browser.CDP_PORT}",
+              *_no_clone_args()],
         extension_paths=[str(browser.extension_dir())],
         proxy=proxy_options,
     )

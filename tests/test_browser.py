@@ -278,6 +278,59 @@ def test_cloak_manual_login_uses_the_same_profile_with_a_window(home, monkeypatc
     context.pages[0].goto.assert_not_called() # restoration precedes navigation in the watcher
 
 
+@pytest.fixture
+def cloak_args(home, monkeypatch):
+    """Launch Cloak on a platform with a given Playwright bundle; returns the args handed to the SDK."""
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from agent_reach.runtime import browser_watcher
+
+    def run(platform, bundle):
+        path = home / "playwright/driver/package/lib/coreBundle.js"
+        path.parent.mkdir(parents=True)
+        path.write_text(bundle)
+        launch = Mock(return_value=SimpleNamespace(pages=[Mock()]))
+        monkeypatch.setitem(sys.modules, "cloakbrowser", SimpleNamespace(launch_persistent_context=launch))
+        monkeypatch.setitem(sys.modules, "playwright", SimpleNamespace(__file__=str(home / "playwright/__init__.py")))
+        monkeypatch.setattr(sys, "platform", platform)
+        browser_watcher._launch_cloak("about:blank")
+        return [a for a in launch.call_args.kwargs["args"] if a.startswith("--disable-features")]
+
+    return run
+
+
+PLAYWRIGHT_BUNDLE = """
+    disabledFeatures = [
+      // See "NotAFeature" [1]
+      "HttpsUpgrades",
+      "Translate"
+    ].filter(Boolean);
+    chromiumSwitches = (options) => ["--disable-features=" + disabledFeatures.join(",")];
+"""
+
+
+def test_cloak_on_macos_disables_clone_and_keeps_playwright_features(cloak_args):
+    assert cloak_args("darwin", PLAYWRIGHT_BUNDLE) == ["--disable-features=HttpsUpgrades,Translate,MacAppCodeSignClone"]
+
+
+def test_cloak_on_macos_never_overrides_a_playwright_list_it_cannot_read(cloak_args, capsys):
+    assert cloak_args("darwin", "moved elsewhere") == []
+    assert "code_sign_clone" in capsys.readouterr().err
+
+
+def test_cloak_elsewhere_leaves_disabled_features_alone(cloak_args):
+    assert cloak_args("linux", PLAYWRIGHT_BUNDLE) == []
+
+
+@pytest.mark.parametrize("platform,expected", [("darwin", ["--disable-features=MacAppCodeSignClone"]), ("linux", []), ("win32", [])])
+def test_system_chrome_disables_clone_only_on_macos(monkeypatch, platform, expected):
+    monkeypatch.setattr("sys.platform", platform)
+    argv = browser.chrome_argv("/chrome", "about:blank", pipe=False)
+    assert [a for a in argv if a.startswith("--disable-features")] == expected
+
+
 def test_restore_failure_preserves_the_original_snapshot(home, monkeypatch):
     from agent_reach.runtime.result import ReachError
     browser.browser_root().mkdir(parents=True)

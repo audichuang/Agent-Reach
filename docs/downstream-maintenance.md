@@ -12,6 +12,7 @@
 - `channels/google_news.py`, `channels/hackernews.py` — no-browser news channels over OpenCLI
 - `backends/opencli.py` `opencli_public_items` — backend label `opencli-public` skips the browser binding, query slot and pacing in dispatch; use it for any OpenCLI site that needs no browser
 - `runtime/session_reuse.prepare(self_heal=True)` / `login --self-heal` — agent-run re-import that refuses (NEED_LOGIN) when the record is `blocked` or `manual`; `--import-existing` stays upstream-forced
+- `browser_watcher._no_clone_args`, `browser.chrome_argv` — on macOS disable `MacAppCodeSignClone`, else each launch creates a `code_sign_clone` in `/var/folders` and leftovers pile up; Chromium obeys only the last `--disable-features`, so the Cloak one repeats the list read from the installed Playwright
 - Skill: narrowed description, dedicated skills (redbook) first, `references/downstream.md`, `references/firecrawl.md`, `references/research.md`
 - `AGENTS.md` with a one-line `CLAUDE.md` import; upstream has neither
 
